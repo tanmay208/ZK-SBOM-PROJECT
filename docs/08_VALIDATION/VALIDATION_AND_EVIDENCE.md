@@ -22,4 +22,4 @@ Frontend checks from frontend/: npm test, npx tsc --noEmit, npx eslint ., npm ru
 
 Backend checks from repository root: python -m pytest -q (the root pyproject.toml configures backend as its test path). The Stage21L workload runner is not part of this command.
 
-See [Stage22 final audit](../09_STAGE_REPORTS/STAGE_22_FINAL.md), [Stage21N remediation report](../09_STAGE_REPORTS/stage-21/STAGE21N_CODEX_FINAL_REMEDIATION_REPORT.md), and [Stage21L runtime report](../09_STAGE_REPORTS/stage-21/STAGE21L_CRYPTOGRAPHIC_RUNTIME_VALIDATION_REPORT.md).
+See [Stage22 final audit](../archive/stage_reports/STAGE_22_FINAL.md), [Stage21N remediation report](../archive/stage_reports/stage-21/STAGE21N_CODEX_FINAL_REMEDIATION_REPORT.md), and [Stage21L runtime report](../archive/stage_reports/stage-21/STAGE21L_CRYPTOGRAPHIC_RUNTIME_VALIDATION_REPORT.md).

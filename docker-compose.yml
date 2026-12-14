@@ -25,9 +25,9 @@ services:
       context: ./backend
       dockerfile: sbom_service/Dockerfile
     volumes:
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
 
     environment:
       - DB_DRIVER=${DB_DRIVER:-postgresql+psycopg2}
@@ -47,9 +47,9 @@ services:
       context: ./backend
       dockerfile: vulnerability_service/Dockerfile
     volumes:
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
 
     environment:
       - DB_DRIVER=${DB_DRIVER:-postgresql+psycopg2}
@@ -69,9 +69,9 @@ services:
       context: ./backend
       dockerfile: policy_service/Dockerfile
     volumes:
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
 
     environment:
       - DB_DRIVER=${DB_DRIVER:-postgresql+psycopg2}
@@ -91,9 +91,9 @@ services:
       context: ./backend
       dockerfile: zkp_service/Dockerfile
     volumes:
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
 
@@ -123,9 +123,9 @@ services:
       context: ./backend
       dockerfile: verification_service/Dockerfile
     volumes:
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
 

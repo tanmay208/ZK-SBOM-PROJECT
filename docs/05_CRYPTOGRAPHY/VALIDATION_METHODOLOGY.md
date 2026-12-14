@@ -12,7 +12,7 @@ These layers answer different questions. Unit tests and archive hashes alone do 
 
 ## Historical large-workload evidence
 
-The Stage21L report records a 1,024-component workload, 32 chunks, eight SMT segments per chunk, 256 Nargo/Barretenberg proof executions, and archive digest 362be7463b3af52fb499a9bf95d64a69d1dac44e64d48f52cb197a5b48bb7e3d. A later audit records the historical manifest status as pending. The workload was not rerun during this documentation consolidation. See the [Stage21L report](../09_STAGE_REPORTS/stage-21/STAGE21L_CRYPTOGRAPHIC_RUNTIME_VALIDATION_REPORT.md) as historical evidence, not a new run.
+The Stage21L report records a 1,024-component workload, 32 chunks, eight SMT segments per chunk, 256 Nargo/Barretenberg proof executions, and archive digest 362be7463b3af52fb499a9bf95d64a69d1dac44e64d48f52cb197a5b48bb7e3d. A later audit records the historical manifest status as pending. The workload was not rerun during this documentation consolidation. See the [Stage21L report](../archive/stage_reports/stage-21/STAGE21L_CRYPTOGRAPHIC_RUNTIME_VALIDATION_REPORT.md) as historical evidence, not a new run.
 
 ## Reproduction caveats
 

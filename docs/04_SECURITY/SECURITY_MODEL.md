@@ -22,4 +22,4 @@ Repository nginx is HTTP-only and internal to the Compose network, with no host-
 
 ## Limits
 
-This is a source-grounded summary, not a security certification. It does not claim exhaustive penetration testing, formal verification of the full application, or production readiness. Refer to preserved [security audits](../09_STAGE_REPORTS/security-audits/) for historical findings and dated disposition.
+This is a source-grounded summary, not a security certification. It does not claim exhaustive penetration testing, formal verification of the full application, or production readiness. Refer to preserved [security audits](../archive/stage_reports/security-audits/) for historical findings and dated disposition.

@@ -16,7 +16,7 @@ Models declare logical PostgreSQL schemas including sbom, vulnerability, policy,
 
 ## Migration status evidence
 
-Migration source currently includes revisions 001 through 011. The Stage21N remediation report records the configured Supabase PostgreSQL 17.11 database at revision 011 (head), with alembic check reporting no pending operations after revision 011. This consolidation did not reconnect or repeat that check. Consult the dated [Stage21N report](../09_STAGE_REPORTS/stage-21/STAGE21N_CODEX_FINAL_REMEDIATION_REPORT.md); source presence alone does not prove a remote database's current state.
+Migration source currently includes revisions 001 through 011. The Stage21N remediation report records the configured Supabase PostgreSQL 17.11 database at revision 011 (head), with alembic check reporting no pending operations after revision 011. This consolidation did not reconnect or repeat that check. Consult the dated [Stage21N report](../archive/stage_reports/stage-21/STAGE21N_CODEX_FINAL_REMEDIATION_REPORT.md); source presence alone does not prove a remote database's current state.
 
 ## Configuration consistency note
 
