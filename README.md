@@ -4,7 +4,7 @@
 > **Authoritative Documentation & Governance Root:**
 > All project specifications, security rules, cryptographic parameters, the Official Locked Roadmap V3, and audit registers are consolidated in:
 > [`MASTER_PROJECT_CONTEXT/`](MASTER_PROJECT_CONTEXT/) (see [`MASTER_PROJECT_CONTEXT/README.md`](MASTER_PROJECT_CONTEXT/README.md)).
-> For the complete runtime and technology specification, see [`TECH_STACK_AND_ENVIRONMENT.md`](TECH_STACK_AND_ENVIRONMENT.md).
+> For the complete runtime and technology specification, see [`MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_ENVIRONMENT.md`](MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_ENVIRONMENT.md).
 > For agent instructions and operating rules, see [`AGENTS.md`](AGENTS.md).
 
 
@@ -78,9 +78,9 @@ Noir 0.32.0 / Native bb.exe                     PostgreSQL 17
 
 - **Proving System:** UltraPlonk via Barretenberg 0.46.1 native runtime (`bb.exe` / `bb_launcher.c`).
 - **Circuit Architecture:** Decomposed 32-attribute Sparse Merkle Tree (SMT) circuits in Noir 0.32.0:
-  - [`segment_init_32/`](segment_init_32/): Initial segment circuit.
-  - [`segment_mid_32/`](segment_mid_32/): Intermediate accumulator segment circuit.
-  - [`segment_final_32/`](segment_final_32/): Terminal segment circuit binding public inputs.
+  - [`MASTER_SEGMENT_32/segment_init_32/`](MASTER_SEGMENT_32/segment_init_32/): Initial segment circuit.
+  - [`MASTER_SEGMENT_32/segment_mid_32/`](MASTER_SEGMENT_32/segment_mid_32/): Intermediate accumulator segment circuit.
+  - [`MASTER_SEGMENT_32/segment_final_32/`](MASTER_SEGMENT_32/segment_final_32/): Terminal segment circuit binding public inputs.
 - **Poseidon Sponge Parameters:** $t=2$ and $t=3$ over BN254 / Alt-bn128 curve.
 - **Empirical Scale:** Verified across 256 segments (1,024 components, 32 chunks) in 531.8 seconds with zero proof regeneration.
 

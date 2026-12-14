@@ -16,7 +16,7 @@ The repository contains the application, backend service code, Noir circuits and
 
 ## Stage 22
 
-The Stage 22.9 report concludes Stage 22 is complete based on source review, 32 frontend tests, typecheck, lint, production build, and a limited local-browser smoke. It records no authenticated live backend workflow, comprehensive accessibility testing, or reliable historical Stage 22 source/test delta comparison. See [Stage 22 final audit](../09_STAGE_REPORTS/STAGE_22_FINAL.md).
+The Stage 22.9 report concludes Stage 22 is complete based on source review, 32 frontend tests, typecheck, lint, production build, and a limited local-browser smoke. It records no authenticated live backend workflow, comprehensive accessibility testing, or reliable historical Stage 22 source/test delta comparison. See [Stage 22 final audit](../archive/stage_reports/STAGE_22_FINAL.md).
 
 ## Validation status and limitations
 

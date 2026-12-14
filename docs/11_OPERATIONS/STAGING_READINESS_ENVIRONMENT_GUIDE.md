@@ -207,7 +207,7 @@ Before a live read-only inspection can be scheduled, all five environmental prer
 
 ### 2. Verified Backup and Recovery Evidence
 - **Status**: **BLOCKED**
-- **Required Evidence**: Confirmation from the Supabase infrastructure administrator that an active, verified database snapshot exists. (Note: Repository architecture currently documents backup and point-in-time recovery as `UNDEFINED`; see [14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md §Backup/Recovery](file:///e:/Main%20Project/docs/09_STAGE_REPORTS/stages-00-14-frontend/14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md#L73-L88)). A 24-hour PITR validation window is a proposed administrative acceptance criterion and must be confirmed with the infrastructure administrator rather than assumed.
+- **Required Evidence**: Confirmation from the Supabase infrastructure administrator that an active, verified database snapshot exists. (Note: Repository architecture currently documents backup and point-in-time recovery as `UNDEFINED`; see [14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md §Backup/Recovery](../archive/stage_reports/stages-00-14-frontend/14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md#L73-L88)). A 24-hour PITR validation window is a proposed administrative acceptance criterion and must be confirmed with the infrastructure administrator rather than assumed.
 
 ### 3. Securely Provisioned Staging Configuration
 - **Status**: **BLOCKED**

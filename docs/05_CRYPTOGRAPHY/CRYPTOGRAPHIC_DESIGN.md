@@ -14,7 +14,7 @@ The checked-in crypto profile declares a production maximum of 1,024 components,
 
 ## Public and private data
 
-The intended witness includes SBOM-side information needed by the circuit. Public commitments/context bind verification to identified roots and policy state. Public inputs and returned certificate/status metadata remain observable. For exact public/private signal lists, consult current Noir sources and the historical [ZKP specification](../09_STAGE_REPORTS/original-project-documents/ZKP_SPECIFICATION.md); no extra privacy guarantee is inferred here.
+The intended witness includes SBOM-side information needed by the circuit. Public commitments/context bind verification to identified roots and policy state. Public inputs and returned certificate/status metadata remain observable. For exact public/private signal lists, consult current Noir sources and the historical [ZKP specification](../archive/stage_reports/original-project-documents/ZKP_SPECIFICATION.md); no extra privacy guarantee is inferred here.
 
 ## Claim boundary
 

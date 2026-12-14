@@ -71,9 +71,9 @@ services:
       dockerfile: sbom_service/Dockerfile
     volumes:
       - ./circuits_dev:/circuits_dev:ro
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
     env_file:
       - .env.local_dev
     environment:
@@ -102,9 +102,9 @@ services:
       dockerfile: vulnerability_service/Dockerfile
     volumes:
       - ./circuits_dev:/circuits_dev:ro
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
     env_file:
       - .env.local_dev
     environment:
@@ -133,9 +133,9 @@ services:
       dockerfile: policy_service/Dockerfile
     volumes:
       - ./circuits_dev:/circuits_dev:ro
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
     env_file:
       - .env.local_dev
     environment:
@@ -164,9 +164,9 @@ services:
       dockerfile: zkp_service/Dockerfile
     volumes:
       - ./circuits_dev:/circuits_dev:ro
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
     env_file:
@@ -205,9 +205,9 @@ services:
       dockerfile: verification_service/Dockerfile
     volumes:
       - ./circuits_dev:/circuits_dev:ro
-      - ./segment_init_32:/segment_init_32:ro
-      - ./segment_mid_32:/segment_mid_32:ro
-      - ./segment_final_32:/segment_final_32:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
     env_file:

@@ -76,7 +76,7 @@ class CryptoProfile:
                 if not expected_vk_hash:
                     raise CryptoProfileConfigError(f"Missing expected vk_hash for {seg}")
                     
-                circuit_path = os.path.join(project_root, seg)
+                circuit_path = os.path.join(project_root, 'MASTER_SEGMENT_32', seg)
                 target_dir = os.path.join(circuit_path, "target")
                 json_path = os.path.join(target_dir, f"{seg}.json")
                 vk_path = os.path.join(target_dir, "vk")

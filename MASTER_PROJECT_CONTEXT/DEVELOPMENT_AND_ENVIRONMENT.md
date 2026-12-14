@@ -32,7 +32,7 @@ A buyer or third-party auditor independently verifies the zero-knowledge proof a
 
 | Component / Layer | Technology | Version / Constraint | Responsibility | Classification | Evidence Path |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Circuit Language** | Noir | `0.32.0` | SMT zero-knowledge circuit definitions | Core Crypto | [`segment_init_32/Nargo.toml`](segment_init_32/Nargo.toml) |
+| **Circuit Language** | Noir | `0.32.0` | SMT zero-knowledge circuit definitions | Core Crypto | [`MASTER_SEGMENT_32/segment_init_32/Nargo.toml`](../MASTER_SEGMENT_32/segment_init_32/Nargo.toml) |
 | **Proving Backend** | Barretenberg | `0.46.1` | UltraPlonk proof generation & verification | Core Crypto | [`scripts/setup_crypto_runtime.ps1`](scripts/setup_crypto_runtime.ps1) |
 | **Crypto Runtime Launcher** | Native C | Native binary (`bb.exe`) | High-performance ACVM/witness execution | Runtime Tooling | [`scripts/bb_launcher.c`](scripts/bb_launcher.c) |
 | **Elliptic Curve** | BN254 (Alt-bn128) | $r \approx 2^{254}$ | Scalar field arithmetic and SMT commitments | Core Crypto | [`scripts/bn254.nr`](scripts/bn254.nr) |
@@ -133,9 +133,9 @@ Database migrations are strictly linear without branching:
 
 ### 7.1 Decomposed SMT Circuit Topology
 To overcome memory limits when verifying large SBOMs (up to 1,024 components), the verification is partitioned across 32 chunks, each containing 8 Sparse Merkle Tree (SMT) segments, totaling **256 UltraPlonk segment proofs**:
-1. [`segment_init_32/`](segment_init_32/): Initializes state, binds chunk parameters, verifies the first component inclusion proof against $R_{\text{SBOM}}$ and $R_{\text{VulnDB}}$.
-2. [`segment_mid_32/`](segment_mid_32/): Accumulator circuit; chains intermediate hashes and verifies sequential component compliance against policy rules.
-3. [`segment_final_32/`](segment_final_32/): Terminal circuit; checks accumulated results against the final threshold, verifies non-membership proofs, and outputs public commitments ($R_{\text{SBOM}}$, $R_{\text{VulnDB}}$, $H_{\text{Policy}}$).
+1. [`MASTER_SEGMENT_32/segment_init_32/`](../MASTER_SEGMENT_32/segment_init_32/): Initializes state, binds chunk parameters, verifies the first component inclusion proof against $R_{\text{SBOM}}$ and $R_{\text{VulnDB}}$.
+2. [`MASTER_SEGMENT_32/segment_mid_32/`](../MASTER_SEGMENT_32/segment_mid_32/): Accumulator circuit; chains intermediate hashes and verifies sequential component compliance against policy rules.
+3. [`MASTER_SEGMENT_32/segment_final_32/`](../MASTER_SEGMENT_32/segment_final_32/): Terminal circuit; checks accumulated results against the final threshold, verifies non-membership proofs, and outputs public commitments ($R_{\text{SBOM}}$, $R_{\text{VulnDB}}$, $H_{\text{Policy}}$).
 
 ### 7.2 Proof Verification Pipeline
 - **Proof Format:** Barretenberg 0.46.1 UltraPlonk proof (2,144 bytes per segment proof).

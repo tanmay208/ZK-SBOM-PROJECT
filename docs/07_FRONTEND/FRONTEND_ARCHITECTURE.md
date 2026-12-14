@@ -20,4 +20,4 @@ The UI links returned SBOM and proof identifiers through upload, proof generatio
 
 ## Evidence and limitations
 
-The Stage22 final audit statically traced routes/contracts and reports automated tests, typecheck, lint, build, and limited local browser rendering/routing. It does not report a live authenticated backend workflow, comprehensive viewport tests, or assistive-technology certification. See [Stage22 final audit](../09_STAGE_REPORTS/STAGE_22_FINAL.md).
+The Stage22 final audit statically traced routes/contracts and reports automated tests, typecheck, lint, build, and limited local browser rendering/routing. It does not report a live authenticated backend workflow, comprehensive viewport tests, or assistive-technology certification. See [Stage22 final audit](../archive/stage_reports/STAGE_22_FINAL.md).
