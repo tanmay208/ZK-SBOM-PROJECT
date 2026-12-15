@@ -178,22 +178,30 @@ def get_job_lock_manager(engine: Engine) -> JobLockManager:
     return JobLockManager(engine)
 
 
-def reconcile_abandoned_job(db: Session, job: ProofJob) -> bool:
+def reconcile_abandoned_job(
+    db: Session,
+    job: ProofJob,
+    *,
+    pending_grace_seconds: int = 0,
+) -> bool:
     """
     If a job is in an active status ('pending', 'assembling_witness', 'running')
     and its worker lock is NOT held, mark the job and its incomplete
     chunks and segments as 'failed'.
 
-    Acquires the advisory/mock lock for the job during reconciliation so that:
-    1. If a live worker holds the lock, reconciliation aborts immediately.
-    2. If no worker holds the lock, recovery acquires it exclusively across
-       the entire database transaction, preventing any concurrent worker
-       or recovery probe from racing until the transaction is committed.
-
-    Returns True if the job was reconciled, False if it was live or not active.
+    When pending_grace_seconds > 0, freshly queued 'pending' jobs within the grace
+    window are treated as awaiting worker pickup rather than abandoned.
     """
     if job.status not in ("pending", "assembling_witness", "running"):
         return False
+
+    if job.status == "pending" and pending_grace_seconds > 0 and getattr(job, "created_at", None) is not None:
+        created = job.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        age_seconds = (datetime.now(timezone.utc) - created).total_seconds()
+        if age_seconds < pending_grace_seconds:
+            return False
 
     engine = db.get_bind()
     mgr = get_job_lock_manager(engine)

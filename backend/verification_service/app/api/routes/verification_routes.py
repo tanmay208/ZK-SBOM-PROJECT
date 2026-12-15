@@ -208,8 +208,11 @@ def revoke_certificate(
 @router.get("/certificates/{certificate_id}/validate")
 def validate_certificate(
     certificate_id: UUID,
+    request: Request,
     db: Session = Depends(get_session),
 ):
+    from shared.security import public_cert_rate_limiter
+    public_cert_rate_limiter.check(request)
     """
     Authoritative certificate validation endpoint.
 
@@ -237,8 +240,11 @@ class ValidateTokenRequest(_BaseModel):
 @router.post("/certificates/validate-token")
 def validate_certificate_token(
     request: ValidateTokenRequest,
+    http_request: Request,
     db: Session = Depends(get_session),
 ):
+    from shared.security import public_cert_rate_limiter
+    public_cert_rate_limiter.check(http_request)
     """
     Validate a previously-issued JWT certificate token against the
     authoritative revocation state.

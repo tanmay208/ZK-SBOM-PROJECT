@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from shared.database import get_session
 from shared.auth import get_current_user, require_roles
+from shared.logging import audit_log
 from shared.models.user import User
 
 from sbom_service.app.schemas.application_schemas import (
@@ -54,6 +55,16 @@ def create_application(
         vendor=request.vendor,
         user_id=current_user.id,
         description=request.description,
+    )
+    audit_log(
+        "sbom_service",
+        "application_created",
+        f"Created application {app.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(app.user_id) if app.user_id else str(current_user.id),
+        resource_type="application",
+        resource_id=str(app.id),
+        outcome="success",
     )
     return ApplicationResponse.from_model(app)
 
@@ -126,6 +137,16 @@ def update_application(
         name=request.name,
         description=request.description,
     )
+    audit_log(
+        "sbom_service",
+        "application_updated",
+        f"Updated application {app.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(app.user_id) if app.user_id else str(current_user.id),
+        resource_type="application",
+        resource_id=str(app.id),
+        outcome="success",
+    )
     return ApplicationResponse.from_model(app)
 
 
@@ -145,6 +166,16 @@ def archive_application(
         application_id=app_id,
         current_user=current_user,
     )
+    audit_log(
+        "sbom_service",
+        "application_archived",
+        f"Archived application {app.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(app.user_id) if app.user_id else str(current_user.id),
+        resource_type="application",
+        resource_id=str(app.id),
+        outcome="success",
+    )
     return ApplicationResponse.from_model(app)
 
 
@@ -163,5 +194,15 @@ def reactivate_application(
     app = service.reactivate(
         application_id=app_id,
         current_user=current_user,
+    )
+    audit_log(
+        "sbom_service",
+        "application_reactivated",
+        f"Reactivated application {app.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(app.user_id) if app.user_id else str(current_user.id),
+        resource_type="application",
+        resource_id=str(app.id),
+        outcome="success",
     )
     return ApplicationResponse.from_model(app)

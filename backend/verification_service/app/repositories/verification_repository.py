@@ -460,28 +460,61 @@ class VerificationRepository:
                 logger.warning("Authoritative validation rejected: Snapshot %s provenance invalid: %s", snapshot.id, prov_err)
                 return False
 
-            components = self._session.query(Component).filter(
-                Component.sbom_upload_id == sbom_obj.id
-            ).all()
-            if isinstance(components, list) and len(components) > 0:
-                sbom_ecosystems = set()
-                for c in components:
-                    purl = getattr(c, "purl_canonical", None) or getattr(c, "purl", None)
-                    if purl and ":" in purl and "/" in purl:
-                        eco = purl.split(":", 1)[1].split("/", 1)[0].lower()
-                        sbom_ecosystems.add(eco)
-                    else:
-                        logger.warning("Authoritative validation rejected: Component %s lacks canonical purl", getattr(c, "id", None))
-                        return False
-
-                uncovered = sbom_ecosystems - covered
-                if uncovered:
+            bind = self._session.get_bind() if callable(getattr(self._session, "get_bind", None)) else None
+            if bind is not None and bind.dialect.name == "postgresql":
+                from sqlalchemy import text
+                eco_rows = self._session.execute(
+                    text(
+                        "SELECT authorized, ecosystem "
+                        "FROM app_security.list_authorized_sbom_ecosystems(:sbom_id, :job_id)"
+                    ),
+                    {"sbom_id": sbom_obj.id, "job_id": proof_job_id},
+                ).all()
+                if not eco_rows or not all(r[0] for r in eco_rows):
                     logger.warning(
-                        "Authoritative record rejected: Snapshot %s lacks coverage for SBOM ecosystem(s): %s",
-                        snapshot.id,
-                        uncovered,
+                        "Authoritative validation rejected: Caller not authorized for SBOM %s ecosystems",
+                        sbom_obj.id,
                     )
                     return False
+                sbom_ecosystems = set()
+                for _, eco in eco_rows:
+                    if eco == "__missing_purl__":
+                        logger.warning("Authoritative validation rejected: Component lacks canonical purl")
+                        return False
+                    if eco:
+                        sbom_ecosystems.add(eco)
+                if sbom_ecosystems:
+                    uncovered = sbom_ecosystems - covered
+                    if uncovered:
+                        logger.warning(
+                            "Authoritative record rejected: Snapshot %s lacks coverage for SBOM ecosystem(s): %s",
+                            snapshot.id,
+                            uncovered,
+                        )
+                        return False
+            else:
+                components = self._session.query(Component).filter(
+                    Component.sbom_upload_id == sbom_obj.id
+                ).all()
+                if isinstance(components, list) and len(components) > 0:
+                    sbom_ecosystems = set()
+                    for c in components:
+                        purl = getattr(c, "purl_canonical", None) or getattr(c, "purl", None)
+                        if purl and ":" in purl and "/" in purl:
+                            eco = purl.split(":", 1)[1].split("/", 1)[0].lower()
+                            sbom_ecosystems.add(eco)
+                        else:
+                            logger.warning("Authoritative validation rejected: Component %s lacks canonical purl", getattr(c, "id", None))
+                            return False
+
+                    uncovered = sbom_ecosystems - covered
+                    if uncovered:
+                        logger.warning(
+                            "Authoritative record rejected: Snapshot %s lacks coverage for SBOM ecosystem(s): %s",
+                            snapshot.id,
+                            uncovered,
+                        )
+                        return False
 
         return True
 

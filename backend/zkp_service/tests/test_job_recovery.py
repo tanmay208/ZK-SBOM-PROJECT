@@ -431,7 +431,7 @@ class TestAPIRouteActiveGuardAndRecovery:
         )
         try:
             with patch("zkp_service.app.api.routes.zkp_routes.ZKPRepository") as mock_repo_cls, \
-                 patch("zkp_service.app.api.routes.zkp_routes.ProverService"):
+                 patch("zkp_service.app.api.routes.zkp_routes.get_job_queue"):
                 mock_repo = mock_repo_cls.return_value
                 new_job = ProofJob(
                     id=uuid.uuid4(),

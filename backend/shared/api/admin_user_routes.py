@@ -9,7 +9,7 @@ import threading
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -347,9 +347,12 @@ def update_user_status(
 @router.delete("/{user_id}", response_model=UserDeleteResponse, status_code=status.HTTP_200_OK)
 def delete_user(
     user_id: UUID,
+    request: Request,
     db: Session = Depends(get_session),
     current_admin: User = Depends(require_roles("admin")),
 ):
+    from shared.security import admin_rate_limiter
+    admin_rate_limiter.check(request, user_id=str(current_admin.id))
     """
     Permanently delete a vendor or buyer user account.
     Enforces admin account protection, self-deletion prevention, and session invalidation.

@@ -99,16 +99,14 @@ def get_sbom(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
+    is_admin = (current_user.role == "admin")
     query = session.query(SBOMUpload)
     if isinstance(query, Query):
         query = query.options(joinedload(SBOMUpload.application))
+    if not is_admin:
+        query = query.filter(SBOMUpload.user_id == current_user.id)
     upload = query.filter(SBOMUpload.id == upload_id).first()
     if not upload:
-        raise HTTPException(status_code=404, detail="SBOM not found")
-
-    is_admin = (current_user.role == "admin")
-    if not is_admin and upload.user_id != current_user.id:
-        # Non-disclosure convention: return 404 for cross-tenant access to prevent enumeration
         raise HTTPException(status_code=404, detail="SBOM not found")
 
     return SBOMUploadResponse.from_model(upload)
@@ -167,6 +165,9 @@ async def upload_sbom(
       - raw_content is never included in the response.
       - No raw SBOM or component data is logged.
     """
+    from shared.security import sbom_upload_rate_limiter
+    sbom_upload_rate_limiter.check(request, user_id=str(current_user.id))
+
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
         body = await request.json()
@@ -214,6 +215,18 @@ async def upload_sbom(
         format=req_data.format,
         content=req_data.content,
         user_id=current_user.id,
+    )
+    from shared.logging import audit_log
+    audit_log(
+        "sbom_service",
+        "sbom_uploaded",
+        f"Ingested SBOM upload {upload.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(current_user.id),
+        resource_type="sbom_upload",
+        resource_id=str(upload.id),
+        outcome="success",
+        extra={"filename": req_data.filename, "format": req_data.format},
     )
     return SBOMUploadResponse.from_model(
         upload,

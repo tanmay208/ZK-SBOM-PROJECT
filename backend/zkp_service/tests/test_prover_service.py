@@ -37,14 +37,21 @@ def test_component_chunking(mock_repo, mock_session, mock_crypto_profile):
     
     # Mock dependencies for chunk derivation
     job_id = uuid.uuid4()
-    job_mock = ProofJob(id=job_id, sbom_upload_id=uuid.uuid4(), snapshot_id=uuid.uuid4(), policy_id=uuid.uuid4(), status="pending")
+    owner_id = uuid.uuid4()
+    job_mock = ProofJob(id=job_id, sbom_upload_id=uuid.uuid4(), snapshot_id=uuid.uuid4(), policy_id=uuid.uuid4(), user_id=owner_id, status="pending")
     mock_repo.get_job.return_value = job_mock
     
     sbom = MagicMock()
     sbom.sbom_root = "0xsbomroot"
+    sbom.user_id = owner_id
     
+    from datetime import datetime, timedelta, timezone
     snapshot = MagicMock()
-    snapshot.authoritative_smt_root = "0xsnapshotroot"
+    snapshot.status = "frozen"
+    snapshot.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+    snapshot.provenance_json = '{"ecosystems_covered": ["npm"]}'
+    snapshot.mappings = []
+    snapshot.authoritative_smt_root = "0x063076f073adbecf1433407cf22ce2503a996a2a55f9f96aa1aa21717d5bc2b0"
     
     policy = MagicMock()
     policy.policy_hash = "0xpolicyhash"
@@ -63,6 +70,9 @@ def test_component_chunking(mock_repo, mock_session, mock_crypto_profile):
             for i in range(50):
                 c = MagicMock()
                 c.component_hash = f"{i:064x}"
+                c.purl_canonical = f"pkg:npm/pkg-{i}@1.0.0"
+                c.name = f"pkg-{i}"
+                c.version = "1.0.0"
                 comps.append(c)
             q.filter.return_value.order_by.return_value.all.return_value = comps
         elif model.__name__ == "ComponentVulnerabilityMapping":
@@ -106,13 +116,32 @@ def test_chunk_integrity_reject_oversized(mock_repo, mock_session, mock_crypto_p
     prover._repo = mock_repo
     
     job_id = uuid.uuid4()
-    job_mock = ProofJob(id=job_id, sbom_upload_id=uuid.uuid4(), snapshot_id=uuid.uuid4(), policy_id=uuid.uuid4(), status="pending")
+    owner_id = uuid.uuid4()
+    job_mock = ProofJob(id=job_id, sbom_upload_id=uuid.uuid4(), snapshot_id=uuid.uuid4(), policy_id=uuid.uuid4(), user_id=owner_id, status="pending")
     mock_repo.get_job.return_value = job_mock
     
+    from datetime import datetime, timedelta, timezone
+    sbom_mock = MagicMock()
+    sbom_mock.user_id = owner_id
+    snapshot_mock = MagicMock()
+    snapshot_mock.status = "frozen"
+    snapshot_mock.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+    snapshot_mock.provenance_json = '{"ecosystems_covered": ["npm"]}'
+    snapshot_mock.mappings = []
+    snapshot_mock.authoritative_smt_root = "0x063076f073adbecf1433407cf22ce2503a996a2a55f9f96aa1aa21717d5bc2b0"
+
     def query_side_effect(model):
         q = MagicMock()
         if model.__name__ == "Component":
-            q.filter.return_value.order_by.return_value.all.return_value = [MagicMock()] * 1025
+            comp = MagicMock()
+            comp.purl_canonical = "pkg:npm/example@1.0.0"
+            comp.name = "example"
+            comp.version = "1.0.0"
+            q.filter.return_value.order_by.return_value.all.return_value = [comp] * 1025
+        elif model.__name__ == "SBOMUpload":
+            q.filter.return_value.first.return_value = sbom_mock
+        elif model.__name__ == "VulnerabilitySnapshot":
+            q.filter.return_value.first.return_value = snapshot_mock
         else:
             q.filter.return_value.first.return_value = MagicMock()
             q.filter.return_value.all.return_value = []
@@ -177,10 +206,13 @@ def test_artifact_handling_and_crypto_boundary(mock_repo, mock_session, mock_cry
     smt = MagicMock()
     smt.get_path.return_value = [0] * 256
     
-    # We mock subprocess to pretend Nargo and BB succeed
+    # We mock subprocess to pretend ACVM and BB succeed
     with patch("zkp_service.app.services.prover_service.subprocess.run") as mock_run, \
+         patch("zkp_service.crypto_runtime.acvm_adapter.resolve_node_command", return_value=(["node"], False)), \
          patch("builtins.open", new_callable=MagicMock) as mock_open, \
          patch("zkp_service.app.services.prover_service.os.path.exists") as mock_exists, \
+         patch("zkp_service.app.services.prover_service.os.path.isfile", return_value=True), \
+         patch("zkp_service.app.services.prover_service.os.path.getsize", return_value=200), \
          patch("zkp_service.app.services.prover_service.os.remove") as mock_remove, \
          patch("zkp_service.app.services.prover_service.os.makedirs") as mock_makedirs, \
          patch("shutil.copy") as mock_copy, \
@@ -189,10 +221,9 @@ def test_artifact_handling_and_crypto_boundary(mock_repo, mock_session, mock_cry
         # Make run succeed
         mock_run.return_value = MagicMock(returncode=0)
         
-        # Mock file read for base64 encode
-        # Must be exactly 2304 bytes for segment_init_32 to pass the structural length check (ST21A-009)
+        # Mock file read for ACVM gzip witness check (2 bytes) + proof read (2304 bytes)
         mock_file = MagicMock()
-        mock_file.read.side_effect = [b"x" * 2304, b""] # Yield bytes then empty to break read loops
+        mock_file.read.side_effect = [b"\x1f\x8b", b"x" * 2304, b""]
         mock_open.return_value.__enter__.return_value = mock_file
         
         mock_exists.return_value = True

@@ -32,9 +32,9 @@ def test_generate_proof_api_success():
     app.dependency_overrides[get_session] = lambda: mock_db
     try:
         with patch("zkp_service.app.api.routes.zkp_routes.ZKPRepository") as mock_repo_cls, \
-             patch("zkp_service.app.api.routes.zkp_routes.ProverService") as mock_prover_cls:
+             patch("zkp_service.app.api.routes.zkp_routes.get_job_queue") as mock_get_queue:
             mock_repo = mock_repo_cls.return_value
-            mock_prover = mock_prover_cls.return_value
+            mock_queue = mock_get_queue.return_value
 
             from datetime import datetime
             job_id = uuid.uuid4()
@@ -48,21 +48,7 @@ def test_generate_proof_api_success():
                 created_at=datetime.now(timezone.utc)
             )
             mock_repo.create_job.return_value = mock_job
-
-            mock_final_job = ProofJob(
-                id=job_id,
-                sbom_upload_id=sbom_id,
-                snapshot_id=snap_id,
-                policy_id=pol_id,
-                status="completed",
-                sbom_root="0xmocksbom",
-                vulnerability_db_root="0xmockvuln",
-                policy_hash="0xmockpol",
-                user_id=uuid.uuid4(),
-                created_at=datetime.now(timezone.utc),
-                completed_at=datetime.now(timezone.utc)
-            )
-            mock_prover.process_job.return_value = mock_final_job
+            mock_queue.enqueue.return_value = '{"job_id":"' + str(job_id) + '"}'
 
             response = client.post("/api/v1/zkp/generate", json={
                 "sbom_upload_id": str(sbom_id),
@@ -73,6 +59,7 @@ def test_generate_proof_api_success():
             assert response.status_code == 202
             data = response.json()
             assert data["status"] == "pending"
+            mock_queue.enqueue.assert_called_once()
 
             body = response.text.lower()
             for forbidden in ["\"scores\":", "\"presence\":", "hash2"]:
