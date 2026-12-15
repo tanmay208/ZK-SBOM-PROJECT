@@ -1,13 +1,16 @@
 from datetime import datetime, timedelta
 import logging
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from shared.database import get_session
+from shared.database import get_session, set_session_tenant_user_id
+from shared.logging import audit_log
 from shared.models.user import User
 from shared.auth import (
     verify_password,
@@ -17,6 +20,7 @@ from shared.auth import (
     get_current_user,
     ACCESS_TOKEN_EXPIRE_MINUTES,
 )
+from shared.rate_limit import extract_client_ip
 from shared.security import login_rate_limiter, register_rate_limiter
 
 logger = logging.getLogger(__name__)
@@ -31,30 +35,83 @@ class ChangePasswordRequest(BaseModel):
 
 @router.post("/login")
 def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_session)):
-    login_rate_limiter.check(request)
-    user = db.query(User).filter(User.username == form_data.username).first()
-    if not user:
+    login_rate_limiter.check(request, account_identifier=form_data.username)
+    client_ip = extract_client_ip(request)
+    bind = db.get_bind() if callable(getattr(db, "get_bind", None)) else None
+    if bind is not None and bind.dialect.name == "postgresql":
+        row = db.execute(
+            text(
+                "SELECT id, username, hashed_password, role, is_active "
+                "FROM app_security.authenticate_user_record(:username)"
+            ),
+            {"username": form_data.username},
+        ).mappings().first()
+        user_obj = row
+    else:
+        user_obj = db.query(User).filter(User.username == form_data.username).first()
+
+    if not user_obj:
         # Constant-time dummy verification to protect against account enumeration
         verify_dummy_password(form_data.password)
+        request.state._audit_logged = True
+        audit_log("auth_service", "login_failed", "Unknown username", outcome="denied", source_ip=client_ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not verify_password(form_data.password, user.hashed_password):
+    hashed_pw = user_obj["hashed_password"] if isinstance(user_obj, dict) or hasattr(user_obj, "__getitem__") else user_obj.hashed_password
+    is_active = user_obj["is_active"] if isinstance(user_obj, dict) or hasattr(user_obj, "__getitem__") else user_obj.is_active
+    uname = user_obj["username"] if isinstance(user_obj, dict) or hasattr(user_obj, "__getitem__") else user_obj.username
+    urole = user_obj["role"] if isinstance(user_obj, dict) or hasattr(user_obj, "__getitem__") else user_obj.role
+    uid_val = user_obj["id"] if isinstance(user_obj, dict) or hasattr(user_obj, "__getitem__") else user_obj.id
+
+    if not verify_password(form_data.password, hashed_pw):
+        request.state._audit_logged = True
+        audit_log(
+            "auth_service",
+            "login_failed",
+            "Invalid password",
+            actor_id=str(uid_val) if uid_val else None,
+            tenant_id=str(uid_val) if uid_val else None,
+            outcome="denied",
+            source_ip=client_ip,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not user.is_active:
+    if not is_active:
+        request.state._audit_logged = True
+        audit_log(
+            "auth_service",
+            "login_deactivated",
+            "Attempted login to deactivated account",
+            actor_id=str(uid_val) if uid_val else None,
+            tenant_id=str(uid_val) if uid_val else None,
+            outcome="denied",
+            source_ip=client_ip,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated",
         )
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"sub": user.username, "role": user.role}, expires_delta=access_token_expires
+        data={"sub": uname, "role": urole}, expires_delta=access_token_expires
+    )
+    audit_log(
+        "auth_service",
+        "login_success",
+        "User authenticated",
+        actor_id=str(uid_val) if uid_val else None,
+        tenant_id=str(uid_val) if uid_val else None,
+        resource_type="user",
+        resource_id=str(uid_val) if uid_val else None,
+        outcome="success",
+        source_ip=client_ip,
+        extra={"role": urole},
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -85,8 +142,17 @@ def register(request: Request, form_data: OAuth2PasswordRequestForm = Depends(),
             detail="Password cannot exceed 72 bytes",
         )
 
-    user = db.query(User).filter(User.username == normalized_username).first()
-    if user:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        existing_uid = db.execute(
+            text("SELECT app_security.resolve_user_id(:username)"),
+            {"username": normalized_username},
+        ).scalar()
+        user_exists = existing_uid is not None
+    else:
+        user_exists = db.query(User).filter(User.username == normalized_username).first() is not None
+
+    if user_exists:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username already registered",
@@ -94,11 +160,14 @@ def register(request: Request, form_data: OAuth2PasswordRequestForm = Depends(),
     
     # Roles cannot be chosen or escalated through request payloads — all new users receive base role 'buyer'
     hashed_password = get_password_hash(form_data.password)
+    new_user_id = uuid.uuid4()
     new_user = User(
+        id=new_user_id,
         username=normalized_username,
         hashed_password=hashed_password,
         role="buyer",
     )
+    set_session_tenant_user_id(db, new_user_id)
     db.add(new_user)
     try:
         db.commit()
@@ -109,6 +178,19 @@ def register(request: Request, form_data: OAuth2PasswordRequestForm = Depends(),
             detail="Username already registered",
         )
     db.refresh(new_user)
+
+    audit_log(
+        "auth_service",
+        "register_success",
+        "New buyer account registered",
+        actor_id=str(new_user.id),
+        tenant_id=str(new_user.id),
+        resource_type="user",
+        resource_id=str(new_user.id),
+        outcome="success",
+        source_ip=extract_client_ip(request),
+        extra={"role": new_user.role},
+    )
     
     # Password hash is NEVER returned in response
     return {

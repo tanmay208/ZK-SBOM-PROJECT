@@ -9,12 +9,29 @@ JSON-structured logger with sensible defaults.
 All loggers are protected by a SecurityAwareFilter that redacts
 classified data patterns before they reach any handler.
 """
+import contextvars
 import json
 import logging
 import sys
 from typing import Any
 
 from .security import SecurityAwareFilter, sanitize_log_message
+
+_correlation_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "zkp_correlation_id", default=None
+)
+
+
+def set_correlation_id(correlation_id: str | None) -> contextvars.Token:
+    return _correlation_id_var.set(correlation_id)
+
+
+def reset_correlation_id(token: contextvars.Token) -> None:
+    _correlation_id_var.reset(token)
+
+
+def get_correlation_id() -> str | None:
+    return _correlation_id_var.get()
 
 
 def setup_logging(service_name: str, level: str = "INFO") -> logging.Logger:
@@ -95,10 +112,15 @@ def audit_log(
     detail: str = "",
     *,
     actor_id: str | None = None,
+    tenant_id: str | None = None,
     resource_type: str | None = None,
     resource_id: str | None = None,
     outcome: str = "success",
+    source_ip: str | None = None,
+    correlation_id: str | None = None,
     extra: dict[str, Any] | None = None,
+    db: Any = None,
+    transactional: bool = False,
 ) -> None:
     """Emit a structured audit-level log entry for critical security events.
 
@@ -147,6 +169,26 @@ def audit_log(
             logger.info("%s: %s", event, detail, extra=record_extra)
         else:
             logger.info("%s", event, extra=record_extra)
+
+        # Durable PostgreSQL persistence (no-op if DB engine is uninitialized)
+        if event not in ("startup", "shutdown", "db_init"):
+            from shared.audit import persist_audit_event
+
+            persist_audit_event(
+                db=db,
+                service_name=service_name,
+                action=event,
+                detail=detail,
+                actor_id=actor_id,
+                tenant_id=tenant_id,
+                resource_type=resource_type,
+                resource_id=resource_id,
+                outcome=outcome,
+                correlation_id=correlation_id,
+                source_ip=source_ip,
+                extra=extra,
+                transactional=transactional,
+            )
     except Exception as exc:
         # Failure policy: Do not crash business operations on audit logging errors;
         # emit emergency diagnosis to stderr.

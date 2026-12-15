@@ -10,9 +10,10 @@
 
 These layers answer different questions. Unit tests and archive hashes alone do not show that a new proof was generated or cryptographically verified.
 
-## Historical large-workload evidence
+## V1 & V2 Workload Validation Status
 
-The Stage21L report records a 1,024-component workload, 32 chunks, eight SMT segments per chunk, 256 Nargo/Barretenberg proof executions, and archive digest 362be7463b3af52fb499a9bf95d64a69d1dac44e64d48f52cb197a5b48bb7e3d. A later audit records the historical manifest status as pending. The workload was not rerun during this documentation consolidation. See the [Stage21L report](../archive/stage_reports/stage-21/STAGE21L_CRYPTOGRAPHIC_RUNTIME_VALIDATION_REPORT.md) as historical evidence, not a new run.
+- **V1 Large-Workload Evidence (`MASTER_SEGMENT_32/`):** Revalidated 1,024-component depth-10 workload (`32` chunks × `8` SMT segments = `256` proofs/job) with completed proof ZIP archives preserved in `archive/proofs/`.
+- **V2 Staged Evidence (`V2_CIRCUITS/`):** Stage 5C-1 compiled `6/6` packages via `nargo 0.32.0`, passed `24/24` V2 circuit-package Noir tests + `5/5` `circuits_v2_vectors` tests + `29/29` combined Python tests, and solved a `d5` witness. Empirical `bb prove`/`bb verify` and Stage 5C-2 remain pending explicit user authorization (see [PHASE_5_V2_IMPLEMENTATION_STATUS.md](../../MASTER_PROJECT_CONTEXT/PHASE_5_V2_IMPLEMENTATION_STATUS.md) and [TESTING_AND_VALIDATION_GUIDE.md](../../MASTER_PROJECT_CONTEXT/TESTING_AND_VALIDATION_GUIDE.md)).
 
 ## Reproduction caveats
 

@@ -76,7 +76,7 @@ class CryptoProfile:
                 if not expected_vk_hash:
                     raise CryptoProfileConfigError(f"Missing expected vk_hash for {seg}")
                     
-                circuit_path = os.path.join(project_root, 'MASTER_SEGMENT_32', seg)
+                circuit_path = self.resolve_segment_dir(project_root, seg)
                 target_dir = os.path.join(circuit_path, "target")
                 json_path = os.path.join(target_dir, f"{seg}.json")
                 vk_path = os.path.join(target_dir, "vk")
@@ -99,6 +99,27 @@ class CryptoProfile:
                 seg_config["authoritative_vk_path"] = vk_path
                 seg_config["authoritative_json_path"] = json_path
                 seg_config["authoritative_project_root"] = project_root
+                seg_config["authoritative_circuit_dir"] = circuit_path
+
+    @staticmethod
+    def resolve_segment_dir(project_root: str, segment_name: str) -> str:
+        """Resolve canonical segment circuit directory across native and Docker layouts."""
+        master_dir = os.path.join(project_root, "MASTER_SEGMENT_32", segment_name)
+        if os.path.exists(master_dir):
+            return master_dir
+        legacy_dir = os.path.join(project_root, segment_name)
+        if os.path.exists(legacy_dir):
+            return legacy_dir
+        return master_dir
+
+    def get_segment_dir(self, segment_name: str) -> str:
+        """Return authoritative circuit workspace directory for a segment."""
+        if not self.decomposed_artifacts or segment_name not in self.decomposed_artifacts:
+            raise CryptoProfileConfigError(f"Segment {segment_name} not configured in profile {self.profile_name}")
+        seg_config = self.decomposed_artifacts[segment_name]
+        if "authoritative_circuit_dir" in seg_config:
+            return seg_config["authoritative_circuit_dir"]
+        return os.path.dirname(os.path.dirname(seg_config["authoritative_json_path"]))
 
     def get_artifact_paths(self, segment_name: str) -> tuple[str, str, str]:
         """Returns (vk_path, json_path, project_root) for a segment."""

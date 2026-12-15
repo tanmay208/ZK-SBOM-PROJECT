@@ -5,45 +5,27 @@ description: Apply when planning work, proposing stages, interpreting project st
 
 # Project State & Roadmap Discipline
 
-**Authoritative Documentation Root**: [`MASTER_PROJECT_CONTEXT/`](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT)  
-**Authoritative Roadmap**: [`MASTER_PROJECT_CONTEXT/project_context/PROJECT_ROADMAP.md`](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/project_context/PROJECT_ROADMAP.md)  
-**Authoritative State**: [`MASTER_PROJECT_CONTEXT/project_context/PROJECT_STATE.md`](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/project_context/PROJECT_STATE.md)  
+- **Authoritative Onboarding:** [AI_AGENT_START_HERE.md](../../AI_AGENT_START_HERE.md)
+- **Single Authoritative Roadmap:** [CURRENT_ROADMAP.md](../../CURRENT_ROADMAP.md)
+- **Active Project State:** [CURRENT_PROJECT_STATE.md](../../CURRENT_PROJECT_STATE.md)
 
-1. **Single Locked Six-Stage Roadmap**: Follow strictly the modular sequence:
-   $$\mathbf{Stage\ A \longrightarrow Stage\ B \longrightarrow Stage\ C \longrightarrow Stage\ D \longrightarrow Stage\ E \longrightarrow Stage\ F}$$
-   - **Stage A (Baseline Audit)**: `FULL PASS` (Closed).
-   - **Stage B (Backend Fixes & Remediation)**: `FULL PASS` (Closed).
-   - **Stage C (Product Experience, C0–C9)**: `REPORTED COMPLETE` (Pending overall owner acceptance).
-   - **Stage D (Backend, Database & System Integration)**: `OPERATIONALLY CLOSED / FORMALLY ACCEPTED WITH DISCLOSED LIMITATIONS` (D0–D4, D6, D8 full pass; D7 formally accepted by owner with rev 016; D9 Category A live non-proving workflow pass verified; D5 full 256-segment proving DEFERRED / UNVERIFIED due to host RAM floor constraints; 0 fake certificates minted).
-   - **Stage E (Security & Cryptographic Validation)**: `OPERATIONALLY CLOSED / FULL PASS` (270 dedicated tests pass, 20-threat security matrix published).
-   - **Stage F (Final Testing, Documentation, and Submission)**: `ACTIVE / IN PROGRESS`.
-   Never skip, reorder, or alter module acceptance gates.
+1. **Single Authoritative Five-Phase Roadmap**: Follow strictly [CURRENT_ROADMAP.md](../../CURRENT_ROADMAP.md):
+   - **Phases 1–4** (`V1 Proving Performance`, `Redis Worker & Checkpoints`, `RLS/Roles/Rate Limit/Audit`, `Multi-Source Vulnerability Intelligence & Isolated Scheduler`): `IMPLEMENTED_AND_VERIFIED` locally.
+   - **Phase 5 (`Advanced Cryptography & Enterprise Readiness`):** Paused after **Stage 5C-1** (`IMPLEMENTED_NOT_FULLY_VERIFIED — CONDITIONAL PASS`; `bb prove`/`bb verify`, Stage 5C-2..5C-5, Migration `027`, and Workstreams 3–5 await explicit user authorization).
+   Never create competing roadmaps, introduce SP1/RISC Zero, or mark unverified work complete.
 
-2. **Mandatory Evidence & Status Conventions**:
-   Every status statement must use one of these explicit labels:
-   - **`VERIFIED`**: Direct evidence exists in the current task or in an inspectable test, log, or artifact.
-   - **`REPORTED`**: Stated in a prior report but not independently re-verified in the current session.
-   - **`OWNER ACCEPTED`**: Explicit owner acceptance exists and is documented in an acceptance record.
-   - **`DEFERRED`**: Deliberately postponed to a future stage or activity.
-   - **`UNVERIFIED`**: Required evidence is absent or incomplete.
-   - **`NOT TESTED`**: The relevant operation has not been exercised.
-   Prohibit false completion claims. Changing a status from UNVERIFIED/DEFERRED to VERIFIED requires citing concrete evidence (test output, log path, or manifest SHA-256).
+2. **Mandatory Evidence & Status Labels**:
+   - **`IMPLEMENTED_AND_VERIFIED`**: Direct empirical verification exists in current repo code, DB, or test outputs.
+   - **`IMPLEMENTED_NOT_FULLY_VERIFIED`**: Implemented and partially checked (e.g., Stage 5C-1 compiled + unit-tested, empirical `bb prove`/`verify` pending).
+   - **`PLANNED` / `DEFERRED` / `UNVERIFIED`**: Not yet built or empirically confirmed.
+   Never promote status without citing concrete observed output, log, or SHA-256 evidence.
 
-3. **Operating Mode & Environmental Isolation**:
-   - Mode: Strictly **LOCAL-ONLY**. Remote operations, external APIs, and unauthorized deployments are prohibited. Gate 5R is **STRICTLY BLOCKED**.
-   - **PostgreSQL 16** on `127.0.0.1:5433` (`ZKP_SBOM_LOCAL_DEV`): Preferred development and live demo database, active at Alembic revision `016`. Exactly 8 baseline user accounts must be preserved intact.
-   - **PostgreSQL 17** on `127.0.0.1:5432` (`ZKP_SBOM`): Protected main project target. Strictly frozen; do not connect, query, or migrate.
-   - **Ephemeral Port 5434**: Isolated testing database.
+3. **Operating Mode & Database Isolation**:
+   - Mode: Strictly **LOCAL-ONLY**. Remote operations and Supabase (`5432`) are off-limits without explicit user authorization.
+   - Canonical local database: Docker PostgreSQL `16.15` (`zkp_sbom_local_dev`, `127.0.0.1:5433`, DB `ZKP_SBOM_LOCAL_DEV`) at Alembic revision **`026`**.
 
 4. **Cryptographic & Verification Boundaries**:
-   - Mocks are not live proofs (`AUD-A-003`).
-   - Skipped tests are not passes (`F2-C-001`).
-   - HTTP 200 responses do not prove zero-knowledge cryptographic validity.
-   - Verification without an authentic UltraPlonk proof must strictly fail closed with `verification_unavailable` and zero certificates minted.
-   - Bounded 1-segment execution does NOT prove full 256-segment proving; D5 remains DEFERRED / UNVERIFIED.
+   - Mocks (`AUD-A-003`), skipped tests (`F2-C-001`), HTTP `200`s, and witness solving (`nargo execute`) do not prove zero-knowledge cryptographic validity.
 
-5. **Stateless Account Recovery & Canonical Source of Truth**:
-   - `MASTER_PROJECT_CONTEXT/` is the single authoritative source of truth.
-   - Root compatibility mirrors (`.agents/`, `.context/`, `project_context/`, `AGENTS.md`, `README.md`, `PROJECT_CONTEXT.md`) exist for IDE discovery and tools like `bootstrap.ps1`.
-   - When resuming sessions, always inspect `MASTER_PROJECT_CONTEXT/README.md` and run `.\bootstrap.ps1`. Reconstruct context without relying on conversational memory.
-
+5. **Stateless Recovery**:
+   - Reconstruct session context from [AI_AGENT_START_HERE.md](../../AI_AGENT_START_HERE.md), [CURRENT_PROJECT_STATE.md](../../CURRENT_PROJECT_STATE.md), and `.\bootstrap.ps1`.

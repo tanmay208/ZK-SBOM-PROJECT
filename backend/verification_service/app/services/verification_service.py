@@ -180,6 +180,17 @@ class VerificationService:
                 request, result, user_id=user_id, preflight_context=preflight_context
             )
 
+        audit_log(
+            "verification_service",
+            "certificate_issued" if req_record.result == "verified" else "verification_failed",
+            f"Verification request {req_record.id} finished with result={req_record.result}",
+            actor_id=str(user_id) if user_id else None,
+            tenant_id=str(user_id) if user_id else None,
+            resource_type="verification_request",
+            resource_id=str(req_record.id),
+            outcome="success" if req_record.result == "verified" else "failure",
+            extra={"job_id": str(request.proof_job_id), "status": req_record.result},
+        )
         return req_record
 
     def get_certificate(
@@ -268,7 +279,7 @@ class VerificationService:
             if not req:
                 return None
         elif user_role == "vendor":
-            cert = self.get_certificate(certificate_id, user_id=user_id)
+            cert = self.get_certificate(certificate_id, user_id=user_id, user_role=user_role)
             if not cert:
                 audit_log(
                     "verification_service",
@@ -335,6 +346,52 @@ class VerificationService:
           - is_revoked: bool | None
           - revoked_at: datetime | None
         """
+        bind = self._session.get_bind() if callable(getattr(self._session, "get_bind", None)) else None
+        if (
+            bind is not None
+            and bind.dialect.name == "postgresql"
+            and not getattr(self._session, "info", {}).get("tenant_user_id")
+        ):
+            from sqlalchemy import text
+            row = self._session.execute(
+                text(
+                    "SELECT id, is_revoked, revoked_at, request_result "
+                    "FROM app_security.validate_public_certificate(:cid)"
+                ),
+                {"cid": certificate_id},
+            ).mappings().first()
+            if not row:
+                return {
+                    "valid": False,
+                    "reason": "certificate_not_found",
+                    "certificate_id": str(certificate_id),
+                    "is_revoked": None,
+                    "revoked_at": None,
+                }
+            if row["is_revoked"]:
+                return {
+                    "valid": False,
+                    "reason": "certificate_revoked",
+                    "certificate_id": str(certificate_id),
+                    "is_revoked": True,
+                    "revoked_at": row["revoked_at"],
+                }
+            if row["request_result"] != "verified":
+                return {
+                    "valid": False,
+                    "reason": "underlying_request_invalid",
+                    "certificate_id": str(certificate_id),
+                    "is_revoked": False,
+                    "revoked_at": None,
+                }
+            return {
+                "valid": True,
+                "reason": "certificate_active",
+                "certificate_id": str(certificate_id),
+                "is_revoked": False,
+                "revoked_at": None,
+            }
+
         cert = self._repo.get_certificate(certificate_id)
         if not cert:
             return {
@@ -467,8 +524,25 @@ class VerificationService:
             }
 
         # Look up the certificate by its verification_request_id
-        cert = self._repo.get_certificate_by_request_id(UUID(request_id))
-        if not cert:
+        bind = self._session.get_bind() if callable(getattr(self._session, "get_bind", None)) else None
+        if (
+            bind is not None
+            and bind.dialect.name == "postgresql"
+            and not getattr(self._session, "info", {}).get("tenant_user_id")
+        ):
+            from sqlalchemy import text
+            row = self._session.execute(
+                text(
+                    "SELECT id FROM app_security.validate_public_certificate_by_request(:rid)"
+                ),
+                {"rid": UUID(request_id)},
+            ).first()
+            cert_id = row[0] if row else None
+        else:
+            cert = self._repo.get_certificate_by_request_id(UUID(request_id))
+            cert_id = cert.id if cert else None
+
+        if not cert_id:
             return {
                 "valid": False,
                 "reason": "certificate_not_found",
@@ -477,18 +551,18 @@ class VerificationService:
 
         # CRITICAL: Even though the JWT signature passes, authoritative
         # database state (revocation and historical record validity) takes precedence.
-        cert_val = self.validate_certificate(cert.id)
+        cert_val = self.validate_certificate(cert_id)
         if not cert_val["valid"]:
             return {
                 "valid": False,
                 "reason": cert_val["reason"],
-                "certificate_id": str(cert.id),
+                "certificate_id": str(cert_id),
             }
 
         return {
             "valid": True,
             "reason": "certificate_active",
-            "certificate_id": str(cert.id),
+            "certificate_id": str(cert_id),
         }
 
     # -------------------------------------------------------------------------
@@ -589,6 +663,16 @@ class VerificationService:
             pass
         elif user_role == "vendor":
             if share.vendor_id != user_id:
+                audit_log(
+                    "verification_service",
+                    "proof_share_access_denied",
+                    f"Vendor {user_id} denied access to share {share.id}",
+                    actor_id=str(user_id),
+                    tenant_id=str(user_id),
+                    resource_type="proof_share",
+                    resource_id=str(share.id),
+                    outcome="denied",
+                )
                 return None
         elif user_role == "buyer":
             if not share.is_active:
@@ -596,10 +680,31 @@ class VerificationService:
             if share.recipient_role != "buyer":
                 return None
             if share.recipient_user_id is not None and share.recipient_user_id != user_id:
+                audit_log(
+                    "verification_service",
+                    "proof_share_access_denied",
+                    f"Buyer {user_id} denied access to share {share.id}",
+                    actor_id=str(user_id),
+                    tenant_id=str(user_id),
+                    resource_type="proof_share",
+                    resource_id=str(share.id),
+                    outcome="denied",
+                )
                 return None
         else:
             return None
 
+        audit_log(
+            "verification_service",
+            "proof_share_accessed",
+            f"Proof share {share.id} accessed by actor {user_id} (role={user_role})",
+            actor_id=str(user_id),
+            tenant_id=str(user_id),
+            resource_type="proof_share",
+            resource_id=str(share.id),
+            outcome="success",
+            extra={"role": user_role},
+        )
         return self._build_share_response(share)
 
     def list_shares(

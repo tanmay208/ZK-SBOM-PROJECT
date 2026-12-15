@@ -1,0 +1,14 @@
+# AI Agent Handoff Checklist (Cold-Start Verification)
+
+Use this 10-step checklist at the start of every new AI session or model/account switch:
+
+- [ ] **1. Read Onboarding Entry Point:** Read [AI_AGENT_START_HERE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md) and follow steps 1–13 of the reading sequence.
+- [ ] **2. Read Active State & Freeze:** Read [CURRENT_PROJECT_STATE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md) and [PHASE_5_V2_IMPLEMENTATION_STATUS.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/PHASE_5_V2_IMPLEMENTATION_STATUS.md) — confirm Stage 5C-1 is `IMPLEMENTED_NOT_FULLY_VERIFIED — CONDITIONAL PASS` (`bb prove`/`verify` still pending) and MP53 cleanup remains `PROPOSED ONLY` (0 items approved/executed).
+- [ ] **3. Read Single Roadmap:** Read [CURRENT_ROADMAP.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md) (only authoritative roadmap; Phases 1–4 `IMPLEMENTED_AND_VERIFIED`, Phase 5 paused after 5C-1).
+- [ ] **4. Verify Architecture & Stack:** Review [SYSTEM_ARCHITECTURE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/SYSTEM_ARCHITECTURE.md) and [TECH_STACK_AND_ENVIRONMENT.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/TECH_STACK_AND_ENVIRONMENT.md).
+- [ ] **5. Confirm Security & DB Boundaries:** Review [SECURITY_ARCHITECTURE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/SECURITY_ARCHITECTURE.md) and [DATABASE_AND_MIGRATION_GUIDE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/DATABASE_AND_MIGRATION_GUIDE.md) (`127.0.0.1:5433` `ZKP_SBOM_LOCAL_DEV` @ rev `026`; no Migration `027`; Supabase untouched).
+- [ ] **6. Confirm Cryptographic & Cleanup Protections:** Review [CRYPTOGRAPHIC_ARCHITECTURE.md](file:///E:/Main%20Project/MASTER_PROJECT_CONTEXT/CRYPTOGRAPHIC_ARCHITECTURE.md) (V1 frozen; `V2_CIRCUITS/*/target/*.json`, `circuits_v2_vectors/`, `.bin/`, `archive/proofs/*.zip`, `master_archive/`, `[id]/page.tsx` protected; no SP1/RISC Zero).
+- [ ] **7. Inspect Live Git State:** Run `git branch --show-current` (`integration/role-consolidation-on-main`) and `git status --short` (preserve uncommitted Phases 1–4 + MP50 + MP52 + MP53/54 docs; note `bootstrap.ps1` `CLN-04` fix is pending approval).
+- [ ] **8. Inspect Container, Task & DB Health:** Confirm `manage_task list` = 0 running tasks, run `docker ps`, and verify `alembic_version` is `026`.
+- [ ] **9. Confirm Next Approved Milestone:** Wait for explicit user authorization specifying either approved cleanup IDs (`CLN-01`..`CLN-16`) OR resuming **Stage 5C-2** (`bb prove`/`verify`/`write_vk` + `v2_manifest.json`).
+- [ ] **10. Gate Check:** Obtain explicit user approval before any cleanup execution, Stage 5C-2 proving, DB migration, Docker rebuild, `.env*` edit, remote DB access, or Git commit/push.

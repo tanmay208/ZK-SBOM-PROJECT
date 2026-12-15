@@ -1,0 +1,5 @@
+[package]
+name = "shared_v2"
+type = "lib"
+authors = [""]
+compiler_version = "0.32.0"

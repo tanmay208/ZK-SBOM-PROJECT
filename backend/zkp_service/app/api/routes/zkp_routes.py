@@ -1,26 +1,38 @@
+import logging
+import os
+import uuid
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from shared.database import get_session
 from shared.auth import get_current_user, require_roles
+from shared.logging import audit_log
 from shared.models.user import User
 from shared.security import zkp_generate_rate_limiter
 from zkp_service.app.core.job_lock import (
-    WorkerJobLock,
-    get_job_lock_manager,
     job_lock_key,
     reconcile_abandoned_job,
 )
+from zkp_service.app.core.queue import QueueUnavailableError, get_job_queue
 from zkp_service.app.models.zkp_models import ProofJob
 from zkp_service.app.schemas.zkp_schemas import GenerateProofRequest, ProofJobResponse
 from zkp_service.app.repositories.zkp_repository import ZKPRepository
-from zkp_service.app.services.prover_service import ProverService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/zkp", tags=["zkp"])
+
+
+def get_pending_dispatch_grace_seconds() -> int:
+    raw = os.environ.get("ZKP_PENDING_DISPATCH_GRACE_SECONDS", "120").strip()
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 120
 
 
 @router.get("", response_model=List[ProofJobResponse])
@@ -52,23 +64,24 @@ def list_jobs(
 @router.post("/generate", response_model=ProofJobResponse, status_code=202)
 def generate_proof(
     request: GenerateProofRequest,
-    background_tasks: BackgroundTasks,
     http_request: Request,
     db: Session = Depends(get_session),
     current_user: User = Depends(require_roles("vendor")),
 ):
     """
-    Initialize a ZKP generation job based on existing authoritative snapshots.
+    Create an authoritative proof job record in PostgreSQL and dispatch it to the
+    durable Redis-backed worker queue. Never falls back to in-process execution.
     """
     zkp_generate_rate_limiter.check(http_request, user_id=str(current_user.id))
     engine = db.get_bind()
-    mgr = get_job_lock_manager(engine)
 
     # Concurrency control: serialize job creation per user within transaction boundary
     bind = getattr(db, "bind", None) or engine
     if bind and getattr(getattr(bind, "dialect", None), "name", "") == "postgresql":
         user_key = job_lock_key(current_user.id)
         db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": user_key})
+
+    grace_seconds = get_pending_dispatch_grace_seconds()
 
     # Check for existing active jobs belonging to this user
     active_jobs = (
@@ -80,49 +93,45 @@ def generate_proof(
         .all()
     )
     for active_job in active_jobs:
-        reconciled = reconcile_abandoned_job(db, active_job)
+        reconciled = reconcile_abandoned_job(db, active_job, pending_grace_seconds=grace_seconds)
         if not reconciled:
-            # Active job holds worker lock (or is currently being recovered): reject duplicate
             raise HTTPException(
                 status_code=429,
                 detail="A proof job is already active for this user",
             )
 
-    import uuid
     new_job_id = uuid.uuid4()
-    worker_lock = mgr.acquire_worker_lock(new_job_id)
-
     repo = ZKPRepository(db)
+    job = repo.create_job(request, user_id=current_user.id, job_id=new_job_id)
+
     try:
-        job = repo.create_job(request, user_id=current_user.id, job_id=new_job_id)
-    except Exception:
-        worker_lock.release()
-        raise
-    
-    def background_prover(job_id: UUID, user_id: UUID, w_lock: WorkerJobLock):
-        db_gen = get_session()
-        bg_db = next(db_gen)
+        get_job_queue().enqueue(job.id, current_user.id, attempt=1)
+    except QueueUnavailableError as exc:
+        logger.error("Redis queue dispatch failed for job %s: %s", job.id, exc)
         try:
-            prover = ProverService(bg_db)
-            prover.process_job(job_id, user_id=user_id)
-        except BaseException as e:
-            # Catch all exceptions including CancelledError (though rare in background tasks)
-            # Ensure the job is marked as failed.
-            bg_repo = ZKPRepository(bg_db)
-            bg_repo.update_job_status(job_id, "failed", error_message="Proof generation orchestration failed unexpectedly")
-        finally:
-            try:
-                w_lock.release()
-            except Exception:
-                pass
-            finally:
-                try:
-                    next(db_gen)
-                except StopIteration:
-                    pass
-    
-    background_tasks.add_task(background_prover, job.id, current_user.id, worker_lock)
-    
+            repo.update_job_status(
+                job.id,
+                "failed",
+                error_message="Queue dispatch failed: Redis unavailable",
+            )
+        except Exception as update_exc:
+            logger.error("Failed to mark undispatched job %s as failed: %s", job.id, update_exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Proof queue unavailable. Please retry later.",
+        )
+
+    audit_log(
+        "zkp_service",
+        "proof_job_submitted",
+        f"Submitted proof job {job.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(current_user.id),
+        resource_type="proof_job",
+        resource_id=str(job.id),
+        outcome="success",
+        extra={"job_id": str(job.id), "snapshot_id": str(request.snapshot_id), "policy_id": str(request.policy_id)},
+    )
     return job
 
 
@@ -151,18 +160,22 @@ def get_proof_job(
         )
 
     repo = ZKPRepository(db)
-    effective_user_id = None if current_user.role == "admin" else current_user.id
-    job = repo.get_job(job_id, user_id=effective_user_id)
+    if current_user.role == "admin":
+        job = repo.get_job_admin(job_id)
+    else:
+        job = repo.get_job(job_id, user_id=current_user.id)
     if not job:
         raise HTTPException(status_code=404, detail="Proof job not found")
 
     # On-demand abandoned job recovery:
     # If the caller-owned job is in an active state ('pending', 'assembling_witness', 'running'),
     # safely probe and reconcile it if its worker was abandoned.
-    # Unconditionally refresh to guarantee that the returned state reflects the latest committed
-    # database state (even if another concurrent poller performed the reconciliation).
     if job.status in ("pending", "assembling_witness", "running"):
-        reconcile_abandoned_job(db, job)
+        reconcile_abandoned_job(
+            db,
+            job,
+            pending_grace_seconds=get_pending_dispatch_grace_seconds(),
+        )
         db.refresh(job)
 
     return job

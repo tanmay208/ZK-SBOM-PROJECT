@@ -317,7 +317,7 @@ class TestAdminProofJobInspection:
                 data = response.json()
                 assert data["id"] == str(job_id)
                 # Ensure get_job was called with user_id=None (cross-tenant administrative scope)
-                mock_get_job.assert_called_once_with(job_id, user_id=None)
+                mock_get_job.assert_called_once_with(job_id, allow_unscoped=True)
         finally:
             app.dependency_overrides.clear()
 

@@ -4,13 +4,23 @@ from typing import Callable, Optional
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from shared.database import get_session
+from shared.database import get_session, set_session_tenant_user_id
 from shared.config import ConfigurationError
 from shared.models.user import User
+from shared.security import api_authenticated_rate_limiter
+
+_STRICTER_RATE_LIMIT_PREFIXES = (
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/zkp/generate",
+    "/api/v1/sbom/upload",
+    "/api/v1/admin",
+)
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 1 day
@@ -68,7 +78,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return encoded_jwt
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_session)) -> User:
+def get_current_user(
+    request: Request = None,
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_session),
+) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -87,7 +101,21 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except jwt.PyJWTError:
         raise credentials_exception
         
-    user = db.query(User).filter(User.username == username).first()
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        resolved_uid = db.execute(
+            text("SELECT app_security.resolve_user_id(:username)"),
+            {"username": username},
+        ).scalar()
+        if resolved_uid is None:
+            raise credentials_exception
+        set_session_tenant_user_id(db, resolved_uid)
+        user = db.query(User).filter(User.id == resolved_uid).first()
+    else:
+        user = db.query(User).filter(User.username == username).first()
+        if user is not None:
+            set_session_tenant_user_id(db, user.id)
+
     if user is None:
         raise credentials_exception
     if not user.is_active:
@@ -115,6 +143,11 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         user_updated_at = user.updated_at if user.updated_at.tzinfo else user.updated_at.replace(tzinfo=timezone.utc)
         if (user_updated_at.timestamp() - token_issued_at.timestamp()) > 0.05:
             raise credentials_exception
+
+    if request is not None:
+        req_path = request.url.path if getattr(request, "url", None) else ""
+        if not any(req_path.startswith(prefix) for prefix in _STRICTER_RATE_LIMIT_PREFIXES):
+            api_authenticated_rate_limiter.check(request, user_id=str(user.id))
 
     return user
 

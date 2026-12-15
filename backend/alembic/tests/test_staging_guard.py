@@ -1448,6 +1448,16 @@ ALL_CANONICAL_REVISIONS = [
     "014",
     "015",
     "016",
+    "017",
+    "018",
+    "019",
+    "020",
+    "021",
+    "022",
+    "023",
+    "024",
+    "025",
+    "026",
 ]
 
 PRE_015_CANONICAL_REVISIONS = [
@@ -1472,17 +1482,17 @@ class TestStrictRevisionParsingHardening:
     """Focused test suite validating strict canonical revision recognition (FIND-D21-01)."""
 
     def test_canonical_revision_map_matches_expected_chain(self):
-        """CANONICAL_REVISION_CONTRACT_MAP contains exactly the 16 canonical migrations in the chain."""
+        """CANONICAL_REVISION_CONTRACT_MAP contains exactly the 18 canonical migrations in the chain."""
         assert set(CANONICAL_REVISION_CONTRACT_MAP.keys()) == set(ALL_CANONICAL_REVISIONS)
         for rev in PRE_015_CANONICAL_REVISIONS:
             assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v1"
-        assert CANONICAL_REVISION_CONTRACT_MAP["015"] == "v2"
-        assert CANONICAL_REVISION_CONTRACT_MAP["016"] == "v2"
+        for rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026"):
+            assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v2"
 
     @pytest.mark.parametrize("rev", ALL_CANONICAL_REVISIONS)
     def test_every_canonical_revision_maps_to_correct_contract(self, rev):
         """determine_contract_for_revision correctly maps every canonical migration identifier."""
-        expected = "v2" if rev in ("015", "016") else "v1"
+        expected = "v2" if rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026") else "v1"
         assert determine_contract_for_revision(rev) == expected
 
     @pytest.mark.parametrize("rev", PRE_015_CANONICAL_REVISIONS)
@@ -1498,10 +1508,11 @@ class TestStrictRevisionParsingHardening:
         assert res.contract_version == "v1"
         assert len(res.discrepancies) == 0
 
-    def test_canonical_revision_015_validates_v2(self):
-        """Canonical revision 015 passes Contract v2 schema validation."""
+    @pytest.mark.parametrize("rev", ["015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026"])
+    def test_canonical_revisions_015_to_024_validate_v2(self, rev):
+        """Canonical revisions 015-024 pass Contract v2 schema validation."""
         conn = _make_mock_conn_for_users_contract(
-            alembic_revs=["015"],
+            alembic_revs=[rev],
             columns=_V2_COLUMNS,
         )
         res = validate_users_contract(conn)
@@ -1509,6 +1520,30 @@ class TestStrictRevisionParsingHardening:
         assert res.is_valid is True
         assert res.contract_version == "v2"
         assert len(res.discrepancies) == 0
+
+    @pytest.mark.parametrize("rev", ["017", "018"])
+    def test_revisions_017_and_018_reject_incompatible_users_schema(self, rev):
+        """Revisions 017 and 018 fail closed if public.users misses v2 columns or has extra drift."""
+        conn_missing = _make_mock_conn_for_users_contract(
+            alembic_revs=[rev],
+            columns=_V1_COLUMNS,
+        )
+        res_missing = validate_users_contract(conn_missing)
+        assert res_missing.exists is True
+        assert res_missing.is_valid is False
+        assert any("is_active" in d or "updated_at" in d for d in res_missing.discrepancies)
+
+        drifted_cols = list(_V2_COLUMNS) + [
+            ("unexpected_col", "text", "YES", None, None),
+        ]
+        conn_extra = _make_mock_conn_for_users_contract(
+            alembic_revs=[rev],
+            columns=drifted_cols,
+        )
+        res_extra = validate_users_contract(conn_extra)
+        assert res_extra.exists is True
+        assert res_extra.is_valid is False
+        assert any("Unexpected unmapped column" in d for d in res_extra.discrepancies)
 
     @pytest.mark.parametrize(
         "malformed_rev",
@@ -1589,12 +1624,13 @@ class TestStrictRevisionParsingHardening:
     @pytest.mark.parametrize(
         "future_rev",
         [
-            "017",
-            "018",
-            "019",
+            "027",
+            "028",
             "099",
             "100",
             "017_new_feature",
+            "018_dirty",
+            "019_dirty",
         ],
     )
     def test_unsupported_future_revisions_rejected(self, future_rev):

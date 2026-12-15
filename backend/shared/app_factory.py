@@ -17,19 +17,22 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import os
 from typing import AsyncIterator
+import uuid
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import get_db_settings, get_settings, validate_config
 from .database import init_engine
 from .exceptions import register_exception_handlers
-from .logging import audit_log, setup_logging
+from .logging import audit_log, reset_correlation_id, set_correlation_id, setup_logging
 from .schemas import HealthResponse
 from .security import (
     RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
 )
+from .rate_limit import extract_client_ip
 
 APP_VERSION = "0.1.0"
 
@@ -114,6 +117,37 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware)
     # RequestSizeLimitMiddleware is a raw ASGI middleware (Stage 4.7 hardened)
     app.add_middleware(RequestSizeLimitMiddleware, max_bytes=10 * 1024 * 1024)
+
+    class CorrelationAndAuditMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next):
+            corr_id = (
+                request.headers.get("X-Correlation-ID")
+                or request.headers.get("X-Request-ID")
+                or str(uuid.uuid4())
+            )
+            token = set_correlation_id(corr_id)
+            try:
+                response = await call_next(request)
+                response.headers["X-Correlation-ID"] = corr_id
+                if response.status_code in (401, 403) and not getattr(request.state, "_audit_logged", False):
+                    audit_log(
+                        service_name,
+                        "auth_denied" if response.status_code == 401 else "authorization_denied",
+                        f"HTTP {response.status_code} on {request.method} {request.url.path}",
+                        outcome="denied",
+                        source_ip=extract_client_ip(request),
+                        correlation_id=corr_id,
+                        extra={
+                            "method": request.method,
+                            "path": request.url.path,
+                            "status_code": response.status_code,
+                        },
+                    )
+                return response
+            finally:
+                reset_correlation_id(token)
+
+    app.add_middleware(CorrelationAndAuditMiddleware)
 
     # --- Exception handlers -------------------------------------------
     register_exception_handlers(app)

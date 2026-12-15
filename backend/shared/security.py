@@ -348,95 +348,34 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 # ---------------------------------------------------------------------------
-# §5 — Application-Layer Rate Limiting (Stage G3)
+# §5 — Distributed Rate Limiting (Phase 3B-A)
 # ---------------------------------------------------------------------------
 
-import os
-import time
-import threading
-from collections import defaultdict, deque
-from fastapi import HTTPException, status
+from .rate_limit import (
+    RATE_LIMIT_POLICIES,
+    DistributedRateLimiter as RateLimiter,
+)
 
-
-class RateLimiter:
-    """
-    Thread-safe, sliding-window in-memory rate limiter with Retry-After calculation.
-
-    Architectural boundary disclosure (Stage G3):
-    In single-process execution (and test fixtures), this provides strict in-process
-    rate limiting. In a multi-worker distributed container deployment, a distributed
-    shared state backend (e.g. Redis) or reverse-proxy throttling (e.g. Nginx limit_req)
-    is the required deployment prerequisite.
-    """
-
-    def __init__(self, max_requests: int, window_seconds: int, scope: str = "default"):
-        self.max_requests = max_requests
-        self.window_seconds = window_seconds
-        self.scope = scope
-        self._history = defaultdict(deque)
-        self._lock = threading.Lock()
-
-    def get_client_identifier(self, request: Request, user_id: str | None = None) -> str:
-        """
-        Derive client identifier safely:
-        - If user_id is provided (authenticated routes), key on user_id.
-        - For unauthenticated routes, use request.client.host.
-        - Do NOT blindly trust arbitrary client-supplied forwarding headers unless
-          the direct peer IP is explicitly configured in TRUSTED_PROXIES.
-        """
-        if user_id:
-            return f"user:{user_id}"
-
-        client_ip = request.client.host if request.client else "127.0.0.1"
-        trusted_proxies_raw = os.environ.get("TRUSTED_PROXIES", "")
-        if trusted_proxies_raw:
-            trusted_proxies = {p.strip() for p in trusted_proxies_raw.split(",") if p.strip()}
-            if client_ip in trusted_proxies:
-                forwarded_for = request.headers.get("X-Forwarded-For")
-                if forwarded_for:
-                    client_ip = forwarded_for.split(",")[0].strip()
-        return f"ip:{client_ip}"
-
-    def check(self, request: Request, user_id: str | None = None) -> None:
-        """
-        Evaluate rate limit against the client identifier.
-        Raises HTTPException(429) with Retry-After header if limit exceeded.
-        """
-        if os.environ.get("DISABLE_RATE_LIMITS", "false").lower() == "true":
-            return
-
-        identifier = self.get_client_identifier(request, user_id=user_id)
-        now = time.time()
-        key = f"{self.scope}:{identifier}"
-
-        with self._lock:
-            queue = self._history[key]
-            cutoff = now - self.window_seconds
-            while queue and queue[0] <= cutoff:
-                queue.popleft()
-
-            if len(queue) >= self.max_requests:
-                oldest_in_window = queue[0]
-                retry_after = max(1, int(oldest_in_window + self.window_seconds - now))
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Rate limit exceeded. Try again in {retry_after} seconds.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-
-            queue.append(now)
-
-    def reset(self, identifier: str | None = None) -> None:
-        """Reset history for testing or manual recovery."""
-        with self._lock:
-            if identifier is None:
-                self._history.clear()
-            else:
-                self._history.pop(f"{self.scope}:{identifier}", None)
-
-
-# Pre-configured scoped rate limiters
-login_rate_limiter = RateLimiter(max_requests=10, window_seconds=60, scope="auth_login")
-register_rate_limiter = RateLimiter(max_requests=10, window_seconds=60, scope="auth_register")
-zkp_generate_rate_limiter = RateLimiter(max_requests=10, window_seconds=60, scope="zkp_generate")
+# Pre-configured scoped rate limiters backed by Redis Lua atomic sliding windows
+login_rate_limiter = RateLimiter(
+    max_requests=10, window_seconds=60, scope="auth_login", fail_closed=True, policy_key="auth_login"
+)
+register_rate_limiter = RateLimiter(
+    max_requests=10, window_seconds=60, scope="auth_register", fail_closed=True, policy_key="auth_register"
+)
+zkp_generate_rate_limiter = RateLimiter(
+    max_requests=10, window_seconds=60, scope="zkp_generate", fail_closed=True, policy_key="zkp_generate"
+)
+sbom_upload_rate_limiter = RateLimiter(
+    max_requests=20, window_seconds=60, scope="sbom_upload", fail_closed=True, policy_key="sbom_upload"
+)
+admin_rate_limiter = RateLimiter(
+    max_requests=120, window_seconds=60, scope="admin_ops", fail_closed=True, policy_key="admin_ops"
+)
+public_cert_rate_limiter = RateLimiter(
+    max_requests=60, window_seconds=60, scope="public_cert", fail_closed=False, policy_key="public_cert_validate"
+)
+api_authenticated_rate_limiter = RateLimiter(
+    max_requests=120, window_seconds=60, scope="api_auth", fail_closed=False, policy_key="api_authenticated"
+)
 

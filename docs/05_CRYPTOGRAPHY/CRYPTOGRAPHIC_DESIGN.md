@@ -6,7 +6,7 @@ The system represents SBOM and vulnerability information using commitments and c
 
 ## Data and hash path
 
-The backend includes component canonicalization and identity resolution, field encoding, Poseidon BN254 hashing, Merkle-root construction, and sparse Merkle tree code under the SBOM service and backend/shared/crypto. Noir sources live in circuits/, with a development profile in circuits_dev/. Exact encoding and circuit semantics are defined by source, authoritative vectors, and preserved Stage17–21 cryptographic documents; this summary does not substitute for them.
+The backend includes component canonicalization and identity resolution, field encoding, Poseidon BN254 hashing, Merkle-root construction, and sparse Merkle tree code under `sbom_service` and `backend/shared/crypto`. Frozen V1 Noir sources live in [MASTER_SEGMENT_32/](../../MASTER_SEGMENT_32/) (with `circuits_dev/`), while Stage 5C-1 V2 dynamic-depth sources live in [V2_CIRCUITS/](../../V2_CIRCUITS/). Exact encoding and public-input contracts are maintained in [CRYPTOGRAPHIC_ARCHITECTURE.md](../../MASTER_PROJECT_CONTEXT/CRYPTOGRAPHIC_ARCHITECTURE.md) and [CRYPTOGRAPHY_RULES.md](../../MASTER_PROJECT_CONTEXT/project_context/CRYPTOGRAPHY_RULES.md).
 
 ## Decomposed SMT profile
 
@@ -14,7 +14,7 @@ The checked-in crypto profile declares a production maximum of 1,024 components,
 
 ## Public and private data
 
-The intended witness includes SBOM-side information needed by the circuit. Public commitments/context bind verification to identified roots and policy state. Public inputs and returned certificate/status metadata remain observable. For exact public/private signal lists, consult current Noir sources and the historical [ZKP specification](../archive/stage_reports/original-project-documents/ZKP_SPECIFICATION.md); no extra privacy guarantee is inferred here.
+The intended witness includes SBOM-side information needed by the circuit. Public commitments bind verification to identified roots and policy state, while public inputs and returned certificate/status metadata remain observable. For exact signal lists and V1/V2 public-input ordering, consult [CRYPTOGRAPHIC_ARCHITECTURE.md](../../MASTER_PROJECT_CONTEXT/CRYPTOGRAPHIC_ARCHITECTURE.md), [CRYPTOGRAPHY_RULES.md](../../MASTER_PROJECT_CONTEXT/project_context/CRYPTOGRAPHY_RULES.md), and the Noir circuit sources under `MASTER_SEGMENT_32/` and `V2_CIRCUITS/`.
 
 ## Claim boundary
 

@@ -37,6 +37,21 @@
 # ==============================================================================
 
 services:
+  # Redis Queue for Durable ZKP Proving Dispatch (Phase 2A)
+  redis:
+    image: redis:7-alpine
+    container_name: zkp_sbom_local_redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - zkp_sbom_local_net
+
   # API Gateway — Nginx reverse proxy routing requests to local microservices
   api-gateway:
     image: nginx:alpine
@@ -82,10 +97,16 @@ services:
       - DB_HOST=zkp_sbom_local_dev
       - DB_PORT=5432
       - DB_NAME=ZKP_SBOM_LOCAL_DEV
-      - DB_USER=postgres
+      - DB_USER=zkp_sbom_role
+      - DB_PASSWORD=${DB_PASSWORD_SBOM:?DB_PASSWORD_SBOM must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
       interval: 10s
@@ -113,13 +134,55 @@ services:
       - DB_HOST=zkp_sbom_local_dev
       - DB_PORT=5432
       - DB_NAME=ZKP_SBOM_LOCAL_DEV
-      - DB_USER=postgres
+      - DB_USER=zkp_vuln_role
+      - DB_PASSWORD=${DB_PASSWORD_VULN:?DB_PASSWORD_VULN must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/v1/health', timeout=2)"]
       interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - zkp_sbom_local_net
+
+  # Dedicated Vulnerability Intelligence Scheduler Worker (Phase 4)
+  vulnerability-worker:
+    build:
+      context: ./backend
+      dockerfile: vulnerability_service/Dockerfile
+    command: ["python", "-m", "vulnerability_service.app.worker"]
+    env_file:
+      - .env.local_dev
+    environment:
+      - ENVIRONMENT=local_dev
+      - DB_DRIVER=postgresql+psycopg2
+      - DB_HOST=zkp_sbom_local_dev
+      - DB_PORT=5432
+      - DB_NAME=ZKP_SBOM_LOCAL_DEV
+      - DB_USER=zkp_vuln_scheduler_role
+      - DB_PASSWORD=${DB_PASSWORD_VULN_SCHEDULER:?DB_PASSWORD_VULN_SCHEDULER must be set}
+      - DB_SSL_MODE=disable
+      - DB_ECHO=false
+      - REDIS_URL=redis://redis:6379/0
+      - VULN_SCHEDULER_POLL_SECONDS=60
+      - VULN_SYSTEM_PRINCIPAL=vulnerability_scheduler
+    depends_on:
+      redis:
+        condition: service_healthy
+      vulnerability-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['REDIS_URL']).ping()"]
+      interval: 15s
       timeout: 3s
       retries: 3
       start_period: 5s
@@ -144,10 +207,16 @@ services:
       - DB_HOST=zkp_sbom_local_dev
       - DB_PORT=5432
       - DB_NAME=ZKP_SBOM_LOCAL_DEV
-      - DB_USER=postgres
+      - DB_USER=zkp_policy_role
+      - DB_PASSWORD=${DB_PASSWORD_POLICY:?DB_PASSWORD_POLICY must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/api/v1/health', timeout=2)"]
       interval: 10s
@@ -177,10 +246,16 @@ services:
       - DB_HOST=zkp_sbom_local_dev
       - DB_PORT=5432
       - DB_NAME=ZKP_SBOM_LOCAL_DEV
-      - DB_USER=postgres
+      - DB_USER=zkp_zkp_api_role
+      - DB_PASSWORD=${DB_PASSWORD_ZKP_API:?DB_PASSWORD_ZKP_API must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+    depends_on:
+      redis:
+        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -195,6 +270,50 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+    networks:
+      - zkp_sbom_local_net
+
+  # Dedicated ZKP Proving Worker (Phase 2A)
+  zkp-worker:
+    build:
+      context: ./backend
+      dockerfile: zkp_service/Dockerfile
+    command: ["python", "-m", "zkp_service.app.worker"]
+    volumes:
+      - ./circuits_dev:/circuits_dev:ro
+      - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
+      - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
+      - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
+      - ./archive:/archive
+      - ./archive:/archives
+    env_file:
+      - .env.local_dev
+    environment:
+      - ENVIRONMENT=local_dev
+      - DB_DRIVER=postgresql+psycopg2
+      - DB_HOST=zkp_sbom_local_dev
+      - DB_PORT=5432
+      - DB_NAME=ZKP_SBOM_LOCAL_DEV
+      - DB_USER=zkp_zkp_worker_role
+      - DB_PASSWORD=${DB_PASSWORD_ZKP_WORKER:?DB_PASSWORD_ZKP_WORKER must be set}
+      - DB_SSL_MODE=disable
+      - DB_ECHO=false
+      - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+      - ZKP_MAX_JOB_RETRIES=2
+      - ZKP_CHUNK_WORKERS=2
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 8G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
     networks:
       - zkp_sbom_local_net
 
@@ -218,10 +337,16 @@ services:
       - DB_HOST=zkp_sbom_local_dev
       - DB_PORT=5432
       - DB_NAME=ZKP_SBOM_LOCAL_DEV
-      - DB_USER=postgres
+      - DB_USER=zkp_verification_role
+      - DB_PASSWORD=${DB_PASSWORD_VERIFICATION:?DB_PASSWORD_VERIFICATION must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
+      - REDIS_URL=redis://redis:6379/0
+      - ZKP_QUEUE_NAME=zkp:proof_jobs
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/api/v1/health', timeout=2)"]
       interval: 10s

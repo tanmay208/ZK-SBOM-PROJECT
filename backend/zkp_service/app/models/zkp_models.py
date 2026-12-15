@@ -19,6 +19,7 @@ from datetime import datetime
 from sqlalchemy import (
     Column,
     DateTime,
+    Index,
     Integer,
     String,
     Text,
@@ -27,6 +28,7 @@ from sqlalchemy import (
     CheckConstraint,
     UniqueConstraint,
 )
+from sqlalchemy.orm import deferred
 from sqlalchemy.types import Uuid
 
 from shared.database import Base
@@ -86,6 +88,7 @@ class ChunkProofSet(Base):
     __table_args__ = (
         UniqueConstraint('proof_job_id', 'chunk_index', name='uq_chunk_index_per_job'),
         CheckConstraint('chunk_index >= 0 AND chunk_index < 32', name='chk_chunk_index_bounds'),
+        Index('ix_zkp_chunk_proof_sets_job_status_idx', 'proof_job_id', 'status', 'chunk_index'),
         {"schema": "zkp"}
     )
 
@@ -97,6 +100,8 @@ class ChunkProofSet(Base):
     component_count = Column(Integer, nullable=False)
     components_commit = Column(String(128), nullable=True)
     status = Column(String(20), nullable=False, default="pending")
+    checkpoint_digest = deferred(Column(String(128), nullable=True))
+    verified_at = deferred(Column(DateTime(timezone=True), nullable=True))
     created_at = Column(DateTime, nullable=False, server_default=func.now())
 
     from sqlalchemy.orm import relationship

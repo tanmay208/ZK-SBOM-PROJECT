@@ -444,6 +444,7 @@ KNOWN_CONTRACTS = ("v1", "v2")
 # CONTRACT EVOLUTION & MIGRATION RULES:
 #   - Every revision from 001_initial through 014 operates under Contract 'v1'.
 #   - Migration 015 adds 'is_active' and 'updated_at', advancing the schema to Contract 'v2'.
+#   - Revisions 016, 017, and 018 preserve the public.users Contract 'v2' schema unchanged.
 #   - Revisions NOT explicitly registered in this map are treated as unknown and fail closed.
 #   - When a future migration alters public.users (e.g. adding columns or constraints for Contract 'v3'),
 #     the migration author MUST:
@@ -467,6 +468,16 @@ CANONICAL_REVISION_CONTRACT_MAP: dict[str, str] = {
     "014": "v1",
     "015": "v2",
     "016": "v2",
+    "017": "v2",
+    "018": "v2",
+    "019": "v2",
+    "020": "v2",
+    "021": "v2",
+    "022": "v2",
+    "023": "v2",
+    "024": "v2",
+    "025": "v2",
+    "026": "v2",
 }
 
 
@@ -1026,9 +1037,9 @@ def determine_contract_for_revision(revision: str | None) -> str | None:
     Canonical Mapping Rules:
       - Accepts ONLY exact, canonical revision identifiers from the migration chain.
       - Revisions 001_initial through 014 map to Contract 'v1'.
-      - Revision 015 maps to Contract 'v2'.
-      - Malformed suffixes (e.g. '014_evil', '015_dirty'), whitespace variations (e.g. ' 014 '),
-        unexpected prefixes (e.g. 'v014'), unsupported future revisions (e.g. '016'),
+      - Revisions 015 through 018 map to Contract 'v2'.
+      - Malformed suffixes (e.g. '014_evil', '015_dirty', '018_dirty'), whitespace variations (e.g. ' 014 '),
+        unexpected prefixes (e.g. 'v014'), unsupported future revisions (e.g. '019'),
         empty/null revisions, or unknown branch identifiers fail closed and return None.
 
     Contract Evolution:

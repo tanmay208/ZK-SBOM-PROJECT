@@ -9,9 +9,9 @@
 
 ## Environment
 
-Copy variable names from the root .env.example into a local ignored .env or set equivalent environment variables. The example contains placeholders only; replace secret placeholders locally with distinct, strong values. Never commit .env, credential-bearing database URLs, signing secrets, or private keys.
+Copy variable names from the root [.env.local_dev.example](../../.env.local_dev.example) into a local ignored `.env.local_dev` with freshly generated local secrets for Docker Compose (`docker compose --env-file .env.local_dev -f docker-compose.local.yml up -d`). Never commit `.env*`, credential-bearing database URLs, signing secrets, or private keys.
 
-The backend reads environment variables. Docker Compose reads the root .env; Next.js reads frontend environment from its own project directory. The frontend API base URL defaults to http://localhost:8000 and may be set with NEXT_PUBLIC_API_URL for local use.
+The backend reads environment variables from `.env.local_dev` via `docker-compose.local.yml`. Canonical local PostgreSQL (`zkp_sbom_local_dev`) listens on `127.0.0.1:5433` (`ZKP_SBOM_LOCAL_DEV`, Alembic rev `026`). Next.js reads frontend environment from `frontend/.env.local`; the API base URL defaults to `http://localhost:8000` (`NEXT_PUBLIC_API_URL`).
 
 ## Frontend
 
