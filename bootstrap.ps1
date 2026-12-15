@@ -9,11 +9,11 @@ if ($Help) {
     exit
 }
 
-$contextPath = ".\MASTER_PROJECT_CONTEXT\.context\canonical_context.md"
-$handoffPath = ".\MASTER_PROJECT_CONTEXT\.context\handoff.md"
+$contextPath = ".\MASTER_PROJECT_CONTEXT\AI_AGENT_START_HERE.md"
+$handoffPath = ".\MASTER_PROJECT_CONTEXT\CURRENT_PROJECT_STATE.md"
 
 if (!(Test-Path $contextPath)) {
-    Write-Host "[ERROR] Must be run from repository root. Canonical context file not found: $contextPath" -ForegroundColor Red
+    Write-Host "[ERROR] Must be run from repository root. Authoritative onboarding file not found: $contextPath" -ForegroundColor Red
     exit 1
 }
 

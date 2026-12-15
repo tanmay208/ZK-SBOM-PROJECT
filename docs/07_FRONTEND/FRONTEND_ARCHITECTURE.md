@@ -20,4 +20,4 @@ The UI links returned SBOM and proof identifiers through upload, proof generatio
 
 ## Evidence and limitations
 
-The Stage22 final audit statically traced routes/contracts and reports automated tests, typecheck, lint, build, and limited local browser rendering/routing. It does not report a live authenticated backend workflow, comprehensive viewport tests, or assistive-technology certification. See [Stage22 final audit](../archive/stage_reports/STAGE_22_FINAL.md).
+See [CURRENT_PROJECT_STATE.md](../../MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md) and [TESTING_AND_VALIDATION_GUIDE.md](../../MASTER_PROJECT_CONTEXT/TESTING_AND_VALIDATION_GUIDE.md) for current frontend verification commands (`npm test`, `npx tsc --noEmit`, `npx eslint .`) and operational boundaries.

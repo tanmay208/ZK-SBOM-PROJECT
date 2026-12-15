@@ -14,9 +14,9 @@ SQLAlchemy model packages define persistence for:
 
 Models declare logical PostgreSQL schemas including sbom, vulnerability, policy, zkp, and verification; shared identity/authentication models are under backend/shared/models. Foreign keys, uniqueness, indexes, nullability, and delete behavior are defined by ORM metadata and Alembic migrations under backend/alembic/versions.
 
-## Migration status evidence
+## Migration status & authoritative reference
 
-Migration source currently includes revisions 001 through 011. The Stage21N remediation report records the configured Supabase PostgreSQL 17.11 database at revision 011 (head), with alembic check reporting no pending operations after revision 011. This consolidation did not reconnect or repeat that check. Consult the dated [Stage21N report](../archive/stage_reports/stage-21/STAGE21N_CODEX_FINAL_REMEDIATION_REPORT.md); source presence alone does not prove a remote database's current state.
+The linear migration chain under `backend/alembic/versions/` currently runs from `001_initial_schema.py` through **`026_scheduler_database_role_isolation.py`** (`ZKP_SBOM_LOCAL_DEV` PostgreSQL `16.15` on `127.0.0.1:5433` deployed at revision `026`, with `ENABLE + FORCE RLS` across 7 least-privilege runtime roles). See [DATABASE_AND_MIGRATION_GUIDE.md](../../MASTER_PROJECT_CONTEXT/DATABASE_AND_MIGRATION_GUIDE.md) for current revision details and isolated testing guardrails.
 
 ## Configuration consistency note
 

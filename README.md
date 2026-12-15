@@ -1,203 +1,79 @@
-# Privacy-Preserving Zero-Knowledge SBOM Vulnerability Verification Platform
+# ZK-SBOM Verify — Privacy-Preserving Zero-Knowledge SBOM Verification
 
 > [!IMPORTANT]
-> **Authoritative Documentation & Governance Root:**
-> All project specifications, security rules, cryptographic parameters, the Official Locked Roadmap V3, and audit registers are consolidated in:
-> [`MASTER_PROJECT_CONTEXT/`](MASTER_PROJECT_CONTEXT/) (see [`MASTER_PROJECT_CONTEXT/README.md`](MASTER_PROJECT_CONTEXT/README.md)).
-> For the complete runtime and technology specification, see [`MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_ENVIRONMENT.md`](MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_ENVIRONMENT.md).
-> For agent instructions and operating rules, see [`AGENTS.md`](AGENTS.md).
-
-
----
-
-## 1. Executive Summary
-
-This research and engineering platform enables a software vendor to cryptographically prove that a Software Bill of Materials (SBOM) complies with a specific security policy against an authoritative vulnerability database snapshot, using zero-knowledge proofs (UltraPlonk / ACIR).
-
-A buyer independently verifies the proof and public commitments ($R_{\text{SBOM}}$, $R_{\text{VulnDB}}$, $H_{\text{Policy}}$) and consults an authorized verification certificate **without receiving or disclosing the private SBOM component inventory**.
-
-A valid proof establishes compliance strictly against the identified policy and committed snapshot—it does not claim the software is universally free of all vulnerabilities.
+> **Authoritative Onboarding & Roadmap:**
+> - **AI Agents & Contributors Start Here:** [MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md](MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md)
+> - **Single Authoritative Roadmap:** [MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md](MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md)
+> - **Current Project State & Verification Ledger:** [MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md](MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md)
+> - **Operational Rules:** [AGENTS.md](AGENTS.md)
 
 ---
 
-## 2. Core Architecture & Consolidated 3-Role Model
+## 1. Overview
+**ZK-SBOM Verify** enables a software **vendor** to prove in zero knowledge that a private CycloneDX Software Bill of Materials (SBOM) complies with an **admin**-approved security policy against an **admin**-approved, frozen vulnerability intelligence snapshot, without disclosing private component names, versions, or package URLs (`purl`) to **buyers** or third parties.
 
-Under **Stage G (G0–G6)** of the Official Locked Roadmap V3, user workflows are consolidated into three distinct roles:
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                             Next.js 15 App Router                           │
-│     (RouteGuard Protected | In-Memory Bearer Auth | Slate Design System)    │
-└──────────────┬──────────────────────────────┬───────────────────────────────┘
-               │                              │
-        ┌──────▼──────┐                ┌──────▼──────┐
-        │   Vendor    │                │    Buyer    │
-        │  Workspace  │                │  Workspace  │
-        └──────┬──────┘                └──────┬──────┘
-               │                              │
-               └──────────────┬───────────────┘
-                              │
-                       ┌──────▼──────┐
-                       │    Admin    │
-                       │  Workspace  │
-                       └──────┬──────┘
-                              │
-               ┌──────────────▼──────────────┐
-               │    Internal Nginx Gateway   │
-               │         (Port 8000)         │
-               └──────────────┬──────────────┘
-                              │
-     ┌────────────────────────┼────────────────────────┐
-     │                        │                        │
-┌────▼───────────┐   ┌────────▼──────────┐   ┌─────────▼─────────┐
-│  SBOM Service  │   │ Vulnerability Svc │   │  Policy Service   │
-│  (Port 8001)   │   │   (Port 8002)     │   │   (Port 8003)     │
-└────┬───────────┘   └────────┬──────────┘   └─────────┬─────────┘
-     │                        │                        │
-     └────────────────────────┼────────────────────────┘
-                              │
-     ┌────────────────────────┴────────────────────────┐
-     │                                                 │
-┌────▼───────────┐                            ┌────────▼──────────┐
-│  ZKP Service   │                            │ Verification Svc  │
-│  (Port 8004)   │                            │   (Port 8005)     │
-└────┬───────────┘                            └────────┬──────────┘
-     │                                                 │
-     ▼                                                 ▼
-Noir 0.32.0 / Native bb.exe                     PostgreSQL 17
-(256 Segment SMT Prover)                        (Alembic 001-016)
-```
-
-1. **Vendor:** Manages applications and private SBOMs; initiates segmented UltraPlonk proof jobs; exports verifiable evidence bundles.
-2. **Buyer:** Receives evidence bundles; independently verifies proofs and public cryptographic commitments; validates authentic verification certificates.
-3. **Admin:** Manages user accounts, security policies, and vulnerability intelligence snapshots with TTL lifecycle management.
+Buyers independently verify cryptographic proofs against three public commitments ($R_{\text{SBOM}}$, $R_{\text{VulnDB}}$, $H_{\text{Policy}}$) and inspect verification certificates. A valid proof establishes compliance strictly against the committed snapshot and policy—never that software is free of all possible vulnerabilities.
 
 ---
 
-## 3. Cryptographic Foundation
-
-- **Proving System:** UltraPlonk via Barretenberg 0.46.1 native runtime (`bb.exe` / `bb_launcher.c`).
-- **Circuit Architecture:** Decomposed 32-attribute Sparse Merkle Tree (SMT) circuits in Noir 0.32.0:
-  - [`MASTER_SEGMENT_32/segment_init_32/`](MASTER_SEGMENT_32/segment_init_32/): Initial segment circuit.
-  - [`MASTER_SEGMENT_32/segment_mid_32/`](MASTER_SEGMENT_32/segment_mid_32/): Intermediate accumulator segment circuit.
-  - [`MASTER_SEGMENT_32/segment_final_32/`](MASTER_SEGMENT_32/segment_final_32/): Terminal segment circuit binding public inputs.
-- **Poseidon Sponge Parameters:** $t=2$ and $t=3$ over BN254 / Alt-bn128 curve.
-- **Empirical Scale:** Verified across 256 segments (1,024 components, 32 chunks) in 531.8 seconds with zero proof regeneration.
-
----
-
-## 4. Technology Stack & Verification State
-
-| Domain | Technology / Specification | Verification Status |
-| :--- | :--- | :--- |
-| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS / Vanilla CSS | 116 automated unit/integration tests passing (0 skips) |
-| **Backend Services** | FastAPI 0.115, Python 3.11, Pydantic v2, SQLAlchemy 2.0 | 1,345 backend unit/integration tests passing (0 skips) |
-| **Dedicated Security Suite** | Master Prompts 1–5 regressions (TOCTOU, SMT Soundness, Proof Shares) | 161 automated security/crypto tests passing (0 skips, 0 failures) |
-| **Database** | PostgreSQL 16/17, Alembic linear migrations 001 through 016 | Rev 016 applied (Snapshot TTL, tenant isolation, proof shares rev 017) |
-| **Crypto Runtime** | Noir 0.32.0, Barretenberg 0.46.1, Native `bb_launcher.c` | 24/24 cryptographic tests passing (0 skips) |
+## 2. System Architecture & Consolidated 3-Role Model
+- **Frontend (`frontend/`):** Next.js 16 (App Router) / React 19 / TypeScript UI with consolidated `vendor`, `buyer`, and `admin` workspaces and in-memory bearer token transport (`frontend/src/api/authTransport.ts`).
+- **API Gateway (`docker/nginx.conf`):** Internal Nginx proxy on port `8000` routing requests to 5 FastAPI microservices:
+  - `sbom-service` (`8001` external proxy / `8000` internal): CycloneDX SBOM parsing, canonical component JSON, SBOM Merkle root commitment (`global_sbom_root`).
+  - `vulnerability-service` (`8002` internal) & **`vulnerability-worker`**: Multi-source threat feed adapters (`NVD`, `OSV`, `FIRST EPSS`, `CISA KEV`, `GitHub Advisory`, `GitLab Advisory`, `CSV Import`), Two-Person Integrity snapshot lifecycle (`pending -> approved -> frozen -> revoked`), SMT building, and scheduled feed sync under dedicated `zkp_vuln_scheduler_role` (`session_user` isolation).
+  - `policy-service` (`8003` internal): Security policy rules, canonical contracts (`policy_hash_v1` & `policy_digest_v2`).
+  - `zkp-service` (`8004` internal) & **`zkp-worker`**: Redis-backed proving queue (`zkp:proof_jobs`), bounded parallel chunk proving (`ThreadPoolExecutor`), chunk checkpoints, and proof `.zip` assembly (`archive/proofs/`).
+  - `verification-service` (`8005` internal): Independent UltraPlonk proof verification (`NoirVerifier`), buyer share enforcement, and certificate issuance/revocation.
+- **Data & Cache Layer:** Local PostgreSQL 16.15 (`zkp_sbom_local_dev`, `127.0.0.1:5433`, DB `ZKP_SBOM_LOCAL_DEV`, Alembic revisions `001`–`026`, `ENABLE + FORCE RLS` across 7 least-privilege runtime DB roles) and Redis 7 (`zkp_sbom_local_redis`, `127.0.0.1:6379`) providing distributed Lua rate limiting and proving job queues.
 
 ---
 
-## 5. Security & Privacy Invariants
-
-1. **In-Memory Privacy:** Bearer tokens are held strictly in memory (`authTransport.ts`) and cleared on logout or refresh. Re-authentication is the deliberate design trade-off for zero persistent browser storage leaks.
-2. **Multi-Tenant Isolation:** Application tenant isolation enforced across SBOMs and components (Alembic rev 014).
-3. **Token Revocation:** Database-backed token blacklisting for revoked authentication tokens (Alembic rev 015).
-4. **Vulnerability Snapshot TTL:** Time-to-live expiration enforced on vulnerability snapshots (Alembic rev 016).
-5. **Redaction & Logging:** Credentials, tokens, and raw SBOM component records are scrubbed by logging filters.
-6. **Operating Boundary:** Gate 5R is strictly enforced: **LOCAL-ONLY** operation. No remote production databases, deployments, or credentials exist in this repository.
+## 3. Cryptographic Architecture (`V1` Frozen + `V2` Stage 5C-1)
+- **Toolchain:** Noir `0.32.0`, Barretenberg `0.46.1` (`@aztec/bb.js@0.46.1`), BN254 Poseidon sponge (`t=2, t=3`).
+- **Frozen V1 Circuits ([MASTER_SEGMENT_32/](MASTER_SEGMENT_32/)):** Depth-10 SBOM Merkle tree (`1,024` padded leaves, `32` chunks × `8` SMT segments = `256` proofs/job; `2,304` / `2,272` / `2,240` B serialized).
+- **Staged V2 Dynamic-Depth Circuits ([V2_CIRCUITS/](V2_CIRCUITS/), Stage 5C-1 `CONDITIONAL PASS`):** Compile-time depth classes `d ∈ {5, 7, 10, 12}` (`32..4,096` components), authenticated `sbom_leaf_v2` & `vuln_leaf_v2`, 7-field `policy_commitment_v2`, and `8/5/4` ABI (`bb prove`/`bb verify` pending Stage 5C-2). Cross-language vector tests live in [circuits_v2_vectors/](circuits_v2_vectors/).
 
 ---
 
-## 6. Repository Layout
-
-```
+## 4. Repository Layout
+```text
 .
-├── MASTER_PROJECT_CONTEXT/   # Consolidated authoritative documentation root
-│   ├── project_context/      # Locked Roadmap V3, decisions, security rules, student runbook
-│   └── README.md             # Documentation directory index
-├── backend/                  # 5 FastAPI microservices & shared libraries
-│   ├── alembic/              # Linear database migrations (001 through 016)
-│   ├── verification_service/ # Independent proof & certificate verification
-│   ├── zkp_service/          # Noir proving pipeline & ACVM integration
-│   ├── sbom_service/         # SBOM parsing, normalization & tenant isolation
-│   ├── policy_service/       # Policy creation & version enforcement
-│   └── vulnerability_service/# CVE/NVD snapshot management & TTL lifecycle
-├── frontend/                 # Next.js 15 application
-│   ├── src/app/              # App Router pages (Vendor, Buyer, Admin workspaces)
-│   ├── src/auth/             # RouteGuard & in-memory auth transport
-│   └── src/components/       # UI design system components
-├── segment_init_32/          # Noir SMT initial segment circuit
-├── segment_mid_32/           # Noir SMT accumulator segment circuit
-├── segment_final_32/         # Noir SMT terminal segment circuit
-├── archive/                  # 256-segment proof archive & verification keys
-├── master_archive/           # Preserved historical circuits and audit reports
-├── scripts/                  # Native bb_launcher.c, crypto setup & test runners
-├── docker/                   # Internal Nginx reverse proxy configuration
-├── bootstrap.ps1             # Automated local development bootstrap script
-├── .env.local_dev.example    # Local development configuration template
-└── README.md                 # Public onboarding documentation
+├── MASTER_PROJECT_CONTEXT/   # Authoritative onboarding, roadmap, architecture, security & V2 status
+├── backend/                  # 5 FastAPI services, 2 background workers, shared security/crypto, Alembic 001-026
+├── frontend/                 # Next.js 16 App Router frontend (vendor, buyer, admin)
+├── MASTER_SEGMENT_32/        # Frozen V1 Noir segment circuits (init, mid, final)
+├── V2_CIRCUITS/              # Stage 5C-1 V2 dynamic-depth Noir circuits & compiled ACIR deliverables
+├── circuits_dev/             # V1 development circuit profile
+├── circuits_v2_vectors/      # Cross-language Noir 0.32.0 V2 test vectors
+├── archive/                  # Active completed proof ZIP archives (archive/proofs/*.zip)
+├── docs/                     # Structured project documentation ([docs/README.md](docs/README.md))
+├── docker/                   # Nginx reverse proxy configuration
+├── scripts/                  # Crypto runtime setup, native bb_launcher.c, DB & acceptance utilities
+├── docker-compose.local.yml  # Local development container topology (paired with .env.local_dev)
+├── docker-compose.yml        # Core application compose definition
+├── bootstrap.ps1             # Session onboarding snapshot helper
+└── .env.local_dev.example    # Placeholder-only local environment variable template
 ```
 
 ---
 
-## 7. Local Development & Verification
-
-### 7.0 Prerequisites & Environment Requirements
-Before initializing the environment from a newly extracted source ZIP:
-- **Node.js & npm:** Node.js >= 18.0.0 and npm (required to install the pinned cryptographic runtime `@noir-lang/backend_barretenberg@0.32.0`, which provides the Barretenberg `@aztec/bb.js@0.46.1` engine).
-- **Python:** Python 3.11+ with `venv` (required for backend microservices and test suites).
-- **C Compiler (Optional):** GCC (e.g. MinGW-w64 on Windows) to compile the native `.bin/bb.exe` launcher from `scripts/bb_launcher.c`. If GCC is absent, the setup script automatically configures `.bin/bb.cmd` as the fallback execution wrapper.
-- **Noir Compiler (Optional):** Noir 0.32.0 (`nargo`) via `noirup -v 0.32.0`. *Note: Circuit compilation is only required if modifying `.nr` circuit source files. Independent proof verification (`bb verify`) and live testing of existing proofs do not require `nargo`.*
-
-### 7.1 Native Cryptographic Runtime Setup (First Step)
-Because platform-specific binaries (`.bin/`) and `node_modules` are properly excluded from the source distribution, initialize the cryptographic runtime first:
-```powershell
-.\scripts\setup_crypto_runtime.ps1
-```
-This script validates Node.js, restores pinned `@noir-lang/backend_barretenberg@0.32.0` (providing `@aztec/bb.js@0.46.1`) via `npm ci`, creates the `.bin/` directory, generates the Windows `bb.cmd` and POSIX `bb` wrappers, compiles `bb.exe` if GCC is available, and executes `bb --help` verification.
-
-### 7.2 Project Context Bootstrap
-Inspect the project context, roadmap status, and safety boundaries:
-```powershell
-.\bootstrap.ps1
-```
-
-### 7.3 Backend Verification & Cryptographic Tests
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1   # On POSIX: source .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
-pytest backend/verification_service/tests/test_b1_live_crypto.py -q
-pytest -q
-```
-
-### 7.4 Frontend Verification
-```powershell
-cd frontend
-npm ci
-npm test
-npx tsc --noEmit
-npx eslint .
-npm run build
-npm run dev
-```
+## 5. Quick Start & Validation Commands
+- **Inspect Context Snapshot:** `.\bootstrap.ps1`
+- **Setup Host Barretenberg Launchers (Windows):** `.\scripts\setup_crypto_runtime.ps1`
+- **Local Containers:** `docker compose --env-file .env.local_dev -f docker-compose.local.yml up -d`
+- **Backend Tests (from repo root):**
+  ```powershell
+  $env:PYTHONPATH = 'E:\Main Project\backend'
+  & 'E:\Main Project\.venv\Scripts\python.exe' -m pytest backend/shared/tests/test_v2_crypto_foundation.py backend/zkp_service/tests/test_prover_service.py -q
+  ```
+  *(See [TESTING_AND_VALIDATION_GUIDE.md](MASTER_PROJECT_CONTEXT/TESTING_AND_VALIDATION_GUIDE.md) for isolated PostgreSQL and containerized Noir `0.32.0` test commands.)*
+- **Frontend Checks (from `frontend/`):** `npm test`, `npx tsc --noEmit`, `npx eslint .`
 
 ---
 
-## 8. Deployment Boundaries & Limitations
-
-- **Production Deployment Status:** **NOT READY / NOT VERIFIED**.
-- **TLS Termination:** The internal Nginx gateway operates over plain HTTP inside Docker. External HTTPS/TLS termination, origin isolation, and WAF are unconfigured and deferred.
-- **Production Infrastructure:** No cloud hosting infrastructure is provisioned. The repository is configured exclusively for local development, academic inspection, and candidate viva demonstrations.
-- **Proof Guarantee:** A zero-knowledge proof verifies compliance strictly against the identified policy and committed vulnerability snapshot—it does not certify an application is free from all vulnerabilities.
-
----
-
-## 9. Governance & Academic Reference
-
-- **Authoritative Context:** [`MASTER_PROJECT_CONTEXT/`](MASTER_PROJECT_CONTEXT/)
-- **Locked Roadmap:** [`MASTER_PROJECT_CONTEXT/project_context/PROJECT_ROADMAP.md`](MASTER_PROJECT_CONTEXT/project_context/PROJECT_ROADMAP.md)
-- **Candidate Viva Slides:** [`MASTER_PROJECT_CONTEXT/project_context/VIVA_PRESENTATION_SLIDES.md`](MASTER_PROJECT_CONTEXT/project_context/VIVA_PRESENTATION_SLIDES.md)
-- **Operational Runbook:** [`MASTER_PROJECT_CONTEXT/project_context/STUDENT_RUNBOOK.md`](MASTER_PROJECT_CONTEXT/project_context/STUDENT_RUNBOOK.md)
-- **Security Validation Report:** [`MASTER_PROJECT_CONTEXT/project_context/SECURITY_VALIDATION_REPORT.md`](MASTER_PROJECT_CONTEXT/project_context/SECURITY_VALIDATION_REPORT.md)
+## 6. Reference & Governance Links
+- [AI Agent Onboarding Entry Point](MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md)
+- [Authoritative Five-Phase Roadmap](MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md)
+- [Environment & Tech Stack Guide](MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_ENVIRONMENT.md)
+- [Structured Subsystem Docs Index](docs/README.md)
+- [Security Architecture](MASTER_PROJECT_CONTEXT/SECURITY_ARCHITECTURE.md) & [Cryptographic Architecture](MASTER_PROJECT_CONTEXT/CRYPTOGRAPHIC_ARCHITECTURE.md)
