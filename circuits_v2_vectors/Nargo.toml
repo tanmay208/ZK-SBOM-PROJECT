@@ -1,0 +1,5 @@
+[package]
+name = "circuits_v2_vectors"
+type = "lib"
+authors = [""]
+compiler_version = "0.32.0"
