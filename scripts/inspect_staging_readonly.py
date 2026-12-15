@@ -35,7 +35,7 @@ from sqlalchemy.engine import Connection, Engine
 
 # Ensure backend root and alembic directories are resolvable
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_BACKEND_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, ".."))
+_BACKEND_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, "..", "backend"))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 _ALEMBIC_DIR = os.path.join(_BACKEND_DIR, "alembic")

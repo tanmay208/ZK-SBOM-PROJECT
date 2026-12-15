@@ -20,7 +20,7 @@ This document provides secret-free operational templates, query privilege mappin
 
 ## 2. Required Staging Configuration
 
-The read-only inspection harness ([backend/scripts/inspect_staging_readonly.py](file:///e:/Main%20Project/backend/scripts/inspect_staging_readonly.py)) and the Alembic staging guard ([backend/alembic/staging_guard.py](file:///e:/Main%20Project/backend/alembic/staging_guard.py)) enforce the following environment variables:
+The active read-only staging inspection utility ([scripts/inspect_staging_readonly.py](../../scripts/inspect_staging_readonly.py), deferred in local-only mode) and the active Alembic staging guard ([backend/alembic/staging_guard.py](../../backend/alembic/staging_guard.py)) enforce the following environment variables:
 
 | Variable Name | Required Value / Constraints | Security & Validation Rule |
 | :--- | :--- | :--- |
@@ -34,7 +34,7 @@ The read-only inspection harness ([backend/scripts/inspect_staging_readonly.py](
 | `DB_SSL_ROOT_CERT`| Path to the trusted Supabase root CA certificate. | File must exist, be readable, non-empty, and a regular file. |
 
 ### Configuration Template Reference
-A secret-free template is provided in the repository root as [`.env.staging.example`](file:///e:/Main%20Project/.env.staging.example):
+A secret-free environment example for local setup is provided as [`.env.local_dev.example`](../../.env.local_dev.example); staging template fields follow the secret-free format below:
 
 ```bash
 # ==============================================================================
@@ -63,7 +63,7 @@ LOG_LEVEL=INFO
 
 ## 3. Query Privilege Analysis & Access Requirements
 
-Before provisioning any database role, the access requirements of every query executed by `backend/scripts/inspect_staging_readonly.py` must be understood across the four privilege tiers:
+Before provisioning any database role, the access requirements of every query executed by `scripts/inspect_staging_readonly.py` must be understood across the four privilege tiers:
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -207,11 +207,11 @@ Before a live read-only inspection can be scheduled, all five environmental prer
 
 ### 2. Verified Backup and Recovery Evidence
 - **Status**: **BLOCKED**
-- **Required Evidence**: Confirmation from the Supabase infrastructure administrator that an active, verified database snapshot exists. (Note: Repository architecture currently documents backup and point-in-time recovery as `UNDEFINED`; see [14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md §Backup/Recovery](../archive/stage_reports/stages-00-14-frontend/14_DATA_PERSISTENCE_AND_RETENTION_POLICY.md#L73-L88)). A 24-hour PITR validation window is a proposed administrative acceptance criterion and must be confirmed with the infrastructure administrator rather than assumed.
+- **Required Evidence**: Confirmation from the Supabase infrastructure administrator that an active, verified database snapshot exists. (Note: Repository architecture currently documents external PITR / staging snapshots as `UNDEFINED` in local-only mode; see [DATABASE_AND_MIGRATION_GUIDE.md](../../MASTER_PROJECT_CONTEXT/DATABASE_AND_MIGRATION_GUIDE.md)). A 24-hour PITR validation window is a proposed administrative acceptance criterion and must be confirmed with the infrastructure administrator rather than assumed.
 
 ### 3. Securely Provisioned Staging Configuration
 - **Status**: **BLOCKED**
-- **Required Evidence**: Safe creation of `.env.staging` at the repository root on the inspection machine, matching the required variables in `.env.staging.example`, without committing secrets to Git.
+- **Required Evidence**: Safe provisioning of `.env.staging` outside version control matching approved staging environment variables without committing secrets to Git.
 
 ### 4. Authentic Trusted Root CA Certificate
 - **Status**: **BLOCKED**
@@ -233,7 +233,7 @@ Once (and only once) all five prerequisites are satisfied and verified by the pr
    ```
 2. **Execute Inspection Harness**:
    ```powershell
-   python backend/scripts/inspect_staging_readonly.py --output staging_audit_report.md
+   python scripts/inspect_staging_readonly.py --output staging_audit_report.md
    ```
 3. **Review Audit Output**:
    - Inspect `staging_audit_report.md` for `overall_status`.

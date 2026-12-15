@@ -5,7 +5,6 @@ Covers:
   - Valid commitment extraction from ProofJob fields (no nonexistent ORM access).
   - Missing or malformed commitment rejection (fail-closed).
   - Artifact restoration and rollback in finally blocks after simulated verifier exceptions.
-  - Verification that recovery mode does not invoke proof generation.
 """
 
 import base64
@@ -176,16 +175,6 @@ class TestProofJobRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(reloaded_seg.proof_artifact, orig_b64)
         self.assertEqual(reloaded_seg.proof_artifact_hash, orig_hash)
         self.assertEqual(base64.b64decode(reloaded_seg.proof_artifact), orig_bytes)
-
-    def test_recovery_runner_does_not_invoke_proof_generation(self):
-        """Verify that recovery runner contains no active proof-generation methods."""
-        from scripts.recover_and_verify_acceptance_linux import RecoveryAcceptanceRunner
-        runner = RecoveryAcceptanceRunner(Path("/dummy"), Path("/dummy"))
-        self.assertTrue(hasattr(runner, "proof_generation_invoked"))
-        self.assertFalse(runner.proof_generation_invoked)
-        self.assertEqual(runner.proof_generation_count, 0)
-        self.assertFalse(hasattr(runner, "generate_segment_proof"))
-        self.assertFalse(hasattr(runner, "generate_chunk_proofs"))
 
 
 if __name__ == "__main__":

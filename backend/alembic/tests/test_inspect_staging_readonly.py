@@ -826,7 +826,7 @@ class TestOverallAuditStatus:
             elif "information_schema.tables" in sql and "alembic_version" in sql:
                 mock_res.scalar.return_value = True
             elif "SELECT version_num FROM public.alembic_version" in sql:
-                mock_res.fetchall.return_value = [("016",)]
+                mock_res.fetchall.return_value = [(get_expected_alembic_head(),)]
             elif "NOT EXISTS (SELECT 1 FROM public.users" in sql or "count(*)" in sql:
                 mock_res.scalar.return_value = 0
                 mock_res.mappings.return_value.fetchall.return_value = []
@@ -1128,7 +1128,7 @@ class TestCleanupDiagnostics:
             elif "information_schema.tables" in sql and "alembic_version" in sql:
                 mock_res.scalar.return_value = True
             elif "SELECT version_num FROM public.alembic_version" in sql:
-                mock_res.fetchall.return_value = [("016",)]
+                mock_res.fetchall.return_value = [(get_expected_alembic_head(),)]
             elif "NOT EXISTS (SELECT 1 FROM public.users" in sql or "count(*)" in sql:
                 mock_res.scalar.return_value = 0
                 mock_res.mappings.return_value.fetchall.return_value = []
@@ -1193,7 +1193,7 @@ def _make_clean_mock_engine(tmp_path, custom_exec_handler=None):
         elif "information_schema.tables" in sql and "alembic_version" in sql:
             mock_res.scalar.return_value = True
         elif "SELECT version_num FROM public.alembic_version" in sql:
-            mock_res.fetchall.return_value = [("016",)]
+            mock_res.fetchall.return_value = [(get_expected_alembic_head(),)]
         elif "NOT EXISTS (SELECT 1 FROM public.users" in sql or "count(*)" in sql:
             mock_res.scalar.return_value = 0
             mock_res.mappings.return_value.fetchall.return_value = []
@@ -1269,22 +1269,27 @@ class TestAlembicRevisionOrchestration:
         assert any("Alembic revision state cannot be queried" in c for c in report.checks_unable_to_run)
 
     def test_alembic_revision_expected_head_matches(self, tmp_path):
-        """Populated revision matching expected repository head ('016') produces CLEAN."""
+        """Populated revision matching expected repository head produces CLEAN."""
+        expected_head = get_expected_alembic_head()
+        assert expected_head is not None
         engine, conn, settings = _make_clean_mock_engine(tmp_path)
         with patch("staging_guard.validate_users_contract", return_value=ContractValidationResult(exists=True, is_valid=True, discrepancies=[])):
             report = run_staging_inspection(engine=engine, settings=settings)
 
         assert report.overall_status == "CLEAN"
         assert report.is_complete is True
-        assert report.alembic_revision.expected_revision == "016"
-        assert report.alembic_revision.revisions == ["016"]
+        assert report.alembic_revision.expected_revision == expected_head
+        assert report.alembic_revision.revisions == [expected_head]
 
     def test_alembic_revision_unexpected_diverted_head_causes_discrepancy(self, tmp_path):
         """Populated revision differing from expected repository head produces DISCREPANCIES_FOUND."""
+        expected_head = get_expected_alembic_head()
+        assert expected_head is not None
+
         def handler(sql, params):
             if "SELECT version_num FROM public.alembic_version" in sql:
                 m = MagicMock()
-                m.fetchall.return_value = [("011",)]  # At older revision 011 instead of 016
+                m.fetchall.return_value = [("011",)]  # At older revision 011 instead of expected head
                 return m
             return None
 
@@ -1295,7 +1300,7 @@ class TestAlembicRevisionOrchestration:
         assert report.overall_status == "DISCREPANCIES_FOUND"
         assert report.discrepancies_found is True
         assert any("Alembic revision state mismatch" in d for d in report.discrepancies)
-        assert any("expected repository head '016'" in d for d in report.discrepancies)
+        assert any(f"expected repository head '{expected_head}'" in d for d in report.discrepancies)
 
     def test_alembic_revision_multiple_heads_causes_discrepancy(self, tmp_path):
         """Multiple revisions recorded in public.alembic_version produces DISCREPANCIES_FOUND."""
