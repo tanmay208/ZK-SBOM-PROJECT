@@ -6,12 +6,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 CLI_PATH = PROJECT_ROOT / "scripts" / "ci_verify_headless.py"
 SHA_RE = re.compile(r"@[0-9a-f]{40}$")
+_HAS_LOCAL_ACIR_TARGETS = (
+    (PROJECT_ROOT / "MASTER_SEGMENT_32" / "segment_init_32" / "target" / "segment_init_32.json").is_file()
+    and (PROJECT_ROOT / "V2_CIRCUITS" / "segment_init_v2_d5" / "target" / "segment_init_v2_d5.json").is_file()
+)
 
 
 def test_workflow_yaml_structure_and_least_privilege():
@@ -69,6 +74,24 @@ def test_ast_static_security_checker_passes_repo_and_handles_lua_eval():
     assert sec.scan_source("requests.get(url, verify=False)", "bad.py")
 
 
+def test_headless_cli_passes_manifest_and_dispatch_checks():
+    proc = subprocess.run(
+        [sys.executable, str(CLI_PATH), "--expected-alembic-head", "028"],
+        cwd=str(PROJECT_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+    assert "OK alembic_head=028" in proc.stdout
+    assert "OK v2_manifest_digest=14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9" in proc.stdout
+    assert "OK version_dispatch check_hashes=False" in proc.stdout
+
+
+@pytest.mark.skipif(
+    not _HAS_LOCAL_ACIR_TARGETS,
+    reason="Gitignored target/ ACIR/VK artifacts are not present in clean hosted checkout",
+)
 def test_headless_cli_passes_with_on_disk_hashes():
     proc = subprocess.run(
         [sys.executable, str(CLI_PATH), "--expected-alembic-head", "028", "--check-hashes"],
