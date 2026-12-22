@@ -1458,6 +1458,8 @@ ALL_CANONICAL_REVISIONS = [
     "024",
     "025",
     "026",
+    "027",
+    "028",
 ]
 
 PRE_015_CANONICAL_REVISIONS = [
@@ -1486,13 +1488,13 @@ class TestStrictRevisionParsingHardening:
         assert set(CANONICAL_REVISION_CONTRACT_MAP.keys()) == set(ALL_CANONICAL_REVISIONS)
         for rev in PRE_015_CANONICAL_REVISIONS:
             assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v1"
-        for rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026"):
+        for rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028"):
             assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v2"
 
     @pytest.mark.parametrize("rev", ALL_CANONICAL_REVISIONS)
     def test_every_canonical_revision_maps_to_correct_contract(self, rev):
         """determine_contract_for_revision correctly maps every canonical migration identifier."""
-        expected = "v2" if rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026") else "v1"
+        expected = "v2" if rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028") else "v1"
         assert determine_contract_for_revision(rev) == expected
 
     @pytest.mark.parametrize("rev", PRE_015_CANONICAL_REVISIONS)
@@ -1508,7 +1510,7 @@ class TestStrictRevisionParsingHardening:
         assert res.contract_version == "v1"
         assert len(res.discrepancies) == 0
 
-    @pytest.mark.parametrize("rev", ["015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026"])
+    @pytest.mark.parametrize("rev", ["015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028"])
     def test_canonical_revisions_015_to_024_validate_v2(self, rev):
         """Canonical revisions 015-024 pass Contract v2 schema validation."""
         conn = _make_mock_conn_for_users_contract(
@@ -1624,8 +1626,7 @@ class TestStrictRevisionParsingHardening:
     @pytest.mark.parametrize(
         "future_rev",
         [
-            "027",
-            "028",
+            "029",
             "099",
             "100",
             "017_new_feature",

@@ -10,6 +10,12 @@ from sqlalchemy.orm import Session
 
 from shared.database import get_session
 from shared.auth import get_current_user, require_roles
+from shared.crypto.version_dispatch import (
+    V2_PROTOCOL_VERSION,
+    VersionDispatchError,
+    resolve_circuit_spec,
+    validate_protocol_version,
+)
 from shared.logging import audit_log
 from shared.models.user import User
 from shared.security import zkp_generate_rate_limiter
@@ -73,6 +79,26 @@ def generate_proof(
     durable Redis-backed worker queue. Never falls back to in-process execution.
     """
     zkp_generate_rate_limiter.check(http_request, user_id=str(current_user.id))
+
+    try:
+        protocol_version = validate_protocol_version(request.protocol_version)
+        if protocol_version == V2_PROTOCOL_VERSION and request.depth_class is not None:
+            resolve_circuit_spec(
+                protocol_version=protocol_version,
+                segment_role="init",
+                depth_class=request.depth_class,
+                public_input_schema_version="v2",
+            )
+        elif protocol_version != V2_PROTOCOL_VERSION and request.depth_class not in (None, 10):
+            raise VersionDispatchError(
+                f"V1 only supports fixed depth_class=10, got {request.depth_class!r}"
+            )
+    except VersionDispatchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
     engine = db.get_bind()
 
     # Concurrency control: serialize job creation per user within transaction boundary
@@ -105,7 +131,19 @@ def generate_proof(
     job = repo.create_job(request, user_id=current_user.id, job_id=new_job_id)
 
     try:
-        get_job_queue().enqueue(job.id, current_user.id, attempt=1)
+        get_job_queue().enqueue(
+            job.id,
+            current_user.id,
+            attempt=1,
+            protocol_version=protocol_version,
+            depth_class=request.depth_class,
+        )
+    except VersionDispatchError as exc:
+        repo.update_job_status(job.id, "failed", error_message="Proof generation failed")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
     except QueueUnavailableError as exc:
         logger.error("Redis queue dispatch failed for job %s: %s", job.id, exc)
         try:
@@ -130,7 +168,13 @@ def generate_proof(
         resource_type="proof_job",
         resource_id=str(job.id),
         outcome="success",
-        extra={"job_id": str(job.id), "snapshot_id": str(request.snapshot_id), "policy_id": str(request.policy_id)},
+        extra={
+            "job_id": str(job.id),
+            "snapshot_id": str(request.snapshot_id),
+            "policy_id": str(request.policy_id),
+            "protocol_version": protocol_version,
+            **({"depth_class": request.depth_class} if request.depth_class is not None else {}),
+        },
     )
     return job
 

@@ -22,6 +22,14 @@ from typing import Callable
 
 from sqlalchemy import text
 
+from shared.crypto.version_dispatch import (
+    V1_PROTOCOL_VERSION,
+    V2_PROTOCOL_VERSION,
+    VersionDispatchError,
+    dispatch_prove,
+    resolve_circuit_spec,
+    validate_protocol_version,
+)
 from shared.database import (
     clear_session_tenant_user_id,
     get_engine,
@@ -45,6 +53,7 @@ from zkp_service.app.core.queue import (
 from zkp_service.app.models.zkp_models import ProofJob
 from zkp_service.app.repositories.zkp_repository import ZKPRepository
 from zkp_service.app.services.prover_service import ProverService
+from zkp_service.app.services.v2_prover_service import V2ProverService
 
 logger = logging.getLogger("zkp_service.worker")
 
@@ -237,6 +246,7 @@ def process_queued_task(
     *,
     session_factory: Callable = get_session,
     prover_factory: Callable = ProverService,
+    v2_prover_factory: Callable = V2ProverService,
     max_retries: int | None = None,
     stop_event: threading.Event | None = None,
 ) -> str:
@@ -322,15 +332,57 @@ def process_queued_task(
 
         will_retry = task.attempt <= retries_limit
         try:
+            task_version = validate_protocol_version(getattr(task, "protocol_version", V1_PROTOCOL_VERSION))
+            task_depth = getattr(task, "depth_class", None)
+        except VersionDispatchError as exc:
+            logger.error("Rejected invalid protocol metadata for job %s: %s", task.job_id, exc)
+            repo.update_job_status(task.job_id, "failed", error_message="Proof generation failed")
+            queue.move_to_dead_letter(task.raw_payload)
+            return "rejected_invalid_version"
+
+        def _execute_v1(_spec):
             prover = prover_factory(db)
             try:
-                result_job = prover.process_job(
+                return prover.process_job(
                     task.job_id,
                     user_id=effective_user_id,
                     defer_terminal_failure_on_transient=will_retry,
                 )
             except TypeError:
-                result_job = prover.process_job(task.job_id, user_id=effective_user_id)
+                return prover.process_job(task.job_id, user_id=effective_user_id)
+
+        def _execute_v2(spec):
+            v2_prover = v2_prover_factory(db)
+            return v2_prover.process_job(
+                task.job_id,
+                spec=spec,
+                user_id=effective_user_id,
+            )
+
+        try:
+            spec = resolve_circuit_spec(
+                protocol_version=task_version,
+                segment_role="init",
+                depth_class=task_depth if task_version == V2_PROTOCOL_VERSION else None,
+            )
+            result_job = dispatch_prove(
+                spec,
+                {
+                    V1_PROTOCOL_VERSION: _execute_v1,
+                    V2_PROTOCOL_VERSION: _execute_v2,
+                },
+            )
+        except VersionDispatchError as exc:
+            logger.error(
+                "Versioned dispatch failed for job %s (version=%s, depth=%s): %s",
+                task.job_id,
+                task_version,
+                task_depth,
+                exc,
+            )
+            repo.update_job_status(task.job_id, "failed", error_message="Proof generation failed")
+            queue.ack(task.raw_payload)
+            return "failed_no_fallback"
         except Exception as exc:
             logger.error("Worker exception executing job %s (attempt %d): %s", task.job_id, task.attempt, exc)
             try:

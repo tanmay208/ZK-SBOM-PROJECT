@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
+
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 V2_PROTOCOL_VERSION = "2.0"
 V2_CIRCUIT_FAMILY = "v2_dynamic_depth_32"
@@ -130,6 +133,9 @@ def validate_v2_artifact_manifest(manifest: dict[str, Any]) -> None:
     if manifest["hash_profile"] != V2_HASH_PROFILE:
         raise ValueError(f"Unsupported hash_profile: {manifest['hash_profile']!r}")
 
+    if not isinstance(manifest["manifest_digest"], str) or not _SHA256_HEX_RE.match(manifest["manifest_digest"]):
+        raise ValueError("manifest_digest must be a 64-character lowercase hex SHA-256 string")
+
     expected_digest = compute_manifest_digest(manifest)
     if manifest["manifest_digest"] != expected_digest:
         raise ValueError("Manifest digest mismatch: manifest may have been tampered with")
@@ -140,6 +146,35 @@ def validate_v2_artifact_manifest(manifest: dict[str, Any]) -> None:
     for art in artifacts:
         if art.get("artifact_status") not in ("pending_milestone_5c", "compiled_verified"):
             raise ValueError(f"Invalid artifact_status: {art.get('artifact_status')!r}")
+        exp_bytes = art.get("expected_proof_bytes")
+        if exp_bytes is not None:
+            if isinstance(exp_bytes, bool) or not isinstance(exp_bytes, int) or exp_bytes <= 0:
+                raise ValueError(f"Invalid expected_proof_bytes: {exp_bytes!r}")
+        meas_bytes = art.get("measured_proof_bytes")
+        if meas_bytes is not None:
+            if isinstance(meas_bytes, bool) or not isinstance(meas_bytes, int) or meas_bytes <= 0:
+                raise ValueError(f"Invalid measured_proof_bytes: {meas_bytes!r}")
+            if exp_bytes is not None and meas_bytes != exp_bytes:
+                raise ValueError(
+                    f"measured_proof_bytes ({meas_bytes}) does not match expected_proof_bytes ({exp_bytes}) "
+                    f"for {art.get('segment_id')!r}"
+                )
         if art["artifact_status"] == "compiled_verified":
-            if not art.get("compiled_artifact_sha256") or not art.get("vk_sha256"):
+            acir_hash = art.get("compiled_artifact_sha256")
+            vk_hash = art.get("vk_sha256")
+            if not acir_hash or not vk_hash:
                 raise ValueError("compiled_verified artifact must include compiled_artifact_sha256 and vk_sha256")
+            if not isinstance(acir_hash, str) or not _SHA256_HEX_RE.match(acir_hash):
+                raise ValueError(
+                    f"compiled_artifact_sha256 must be a 64-character lowercase hex SHA-256 string for {art.get('segment_id')!r}"
+                )
+            if not isinstance(vk_hash, str) or not _SHA256_HEX_RE.match(vk_hash):
+                raise ValueError(
+                    f"vk_sha256 must be a 64-character lowercase hex SHA-256 string for {art.get('segment_id')!r}"
+                )
+        sample_hash = art.get("sample_proof_sha256")
+        if sample_hash is not None:
+            if not isinstance(sample_hash, str) or not _SHA256_HEX_RE.match(sample_hash):
+                raise ValueError(
+                    f"sample_proof_sha256 must be a 64-character lowercase hex SHA-256 string for {art.get('segment_id')!r}"
+                )
