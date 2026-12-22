@@ -478,6 +478,8 @@ CANONICAL_REVISION_CONTRACT_MAP: dict[str, str] = {
     "024": "v2",
     "025": "v2",
     "026": "v2",
+    "027": "v2",
+    "028": "v2",
 }
 
 

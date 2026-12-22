@@ -140,7 +140,8 @@ def test_1_api_submission_and_minimal_queue_dispatch():
         raw_items = fake_redis.lrange(queue.queue_name, 0, -1)
         assert len(raw_items) == 1
         payload = json.loads(raw_items[0])
-        assert set(payload.keys()) == {"job_id", "user_id", "attempt", "enqueued_at"}
+        assert set(payload.keys()) == {"job_id", "user_id", "attempt", "enqueued_at", "protocol_version"}
+        assert payload["protocol_version"] == "1.0"
         assert payload["job_id"] == str(job_id)
         assert payload["user_id"] == str(user_id)
         assert payload["attempt"] == 1

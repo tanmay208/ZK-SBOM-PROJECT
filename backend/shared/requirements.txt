@@ -10,4 +10,4 @@ PyJWT==2.12.1
 python-multipart==0.0.32
 
 packageurl-python==0.16.0
-redis>=5.0.0
+redis==8.2.1

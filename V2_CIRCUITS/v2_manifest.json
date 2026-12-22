@@ -1,0 +1,93 @@
+{
+  "protocol_version": "2.0",
+  "circuit_family": "v2_dynamic_depth_32",
+  "circuit_version": "2.0.0",
+  "public_input_schema_version": "v2",
+  "proof_system": "ultraplonk",
+  "nargo_version": "0.32.0",
+  "barretenberg_version": "0.46.1",
+  "hash_profile": "bn254_poseidon_v2",
+  "policy_profile": "policy_v2_domain_7field",
+  "crypto_profile": "v2_dynamic_depth_verified_mp66",
+  "supported_depths": [
+    5,
+    7,
+    10,
+    12
+  ],
+  "artifacts": [
+    {
+      "segment_id": "segment_init_v2_d5",
+      "supported_depth": 5,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2400,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "75b2062652ec4e8a7939e4823aa26392c56a74303f694441d920bf5a9bc6705d",
+      "vk_sha256": "b0b62524c01aa70cd901cd2249b034558905002ec92905d220f323e84c7e5a48",
+      "measured_proof_bytes": 2400,
+      "sample_proof_sha256": "c312fbc222b73ae25f652dc04800049e73ed94e0b167fcaeb06e141f52598c88"
+    },
+    {
+      "segment_id": "segment_init_v2_d7",
+      "supported_depth": 7,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2400,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "fb03f0ffcc0aa23d55abd9359df0c58541d95e46d164a86145f8e8258722d2e3",
+      "vk_sha256": "d79b077b663724df72e692d873805f8e5f7721ef9af41a0e4e1f68120225bf34",
+      "measured_proof_bytes": 2400,
+      "sample_proof_sha256": "f06a293755f9c9d2cd291188a26553963e9dcf29cf96f61211f27df53cd78562"
+    },
+    {
+      "segment_id": "segment_init_v2_d10",
+      "supported_depth": 10,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2400,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "a8f3094d8b327a520fb1f6e9bdac6a144fa2dfea99e911fd529cedb8bacc7201",
+      "vk_sha256": "851b9829c0371fab43003ae436775c1cccf74ac57c148a143492f3cd665a0156",
+      "measured_proof_bytes": 2400,
+      "sample_proof_sha256": "70db03df09d7a85d864606d2aee7c7f0cacba557451f0f8f5ae7f906bf81a48d"
+    },
+    {
+      "segment_id": "segment_init_v2_d12",
+      "supported_depth": 12,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2400,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "cd715930da5a1a6ddc7d349d93b15baad9e6d8a8f80f458474fcf8ae232c5c24",
+      "vk_sha256": "6e14248f472389e2bac373a39483a893300aefeaa4f53fc5ba8768ee0706dd9a",
+      "measured_proof_bytes": 2400,
+      "sample_proof_sha256": "c9901a33ac58d3cba04ba7db6fad11c19f925bedea9bf989a1f599f960195c8b"
+    },
+    {
+      "segment_id": "segment_mid_v2",
+      "supported_depth": null,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2304,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "09aca7b9f3b7bc14fe79a3adfcb36385eaad8d6385e71c838544e0d6915f60c6",
+      "vk_sha256": "b6075afb93ed181033fc9092be017112c6d20658b68ad42176605c39481c2e76",
+      "measured_proof_bytes": 2304,
+      "sample_proof_sha256": "b08d5536fb97dec478cd3bf1690587a945b2ccf16b8fa630edb6c613fd6a9c55"
+    },
+    {
+      "segment_id": "segment_final_v2",
+      "supported_depth": null,
+      "chunk_size": 32,
+      "smt_depth": 256,
+      "expected_proof_bytes": 2272,
+      "artifact_status": "compiled_verified",
+      "compiled_artifact_sha256": "5eb81b4401542ca6e647e1c4b5d70bb8924c2acbf39da5c4d728fe655132967c",
+      "vk_sha256": "0c9a6328254a562a33d6b1de122664b25954425b62ee22b67b292133af03a651",
+      "measured_proof_bytes": 2272,
+      "sample_proof_sha256": "ebd98e1f71a23a4e85d3d09a802db8a3e9a38bb2ce1a9ec2fd260ef2e595f7d0"
+    }
+  ],
+  "manifest_digest": "14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9"
+}

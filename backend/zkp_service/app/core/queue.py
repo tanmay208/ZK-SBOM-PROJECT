@@ -22,6 +22,14 @@ from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
 
+from shared.crypto.version_dispatch import (
+    V1_PROTOCOL_VERSION,
+    V2_PROTOCOL_VERSION,
+    V2_SUPPORTED_DEPTHS,
+    VersionDispatchError,
+    validate_protocol_version,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,6 +44,8 @@ class QueuedProofTask:
     attempt: int
     raw_payload: str
     enqueued_at: str = ""
+    protocol_version: str = V1_PROTOCOL_VERSION
+    depth_class: int | None = None
 
 
 class _MinimalRespClient:
@@ -157,12 +167,28 @@ def _parse_task(raw: str) -> QueuedProofTask | None:
         data = json.loads(raw)
         if not isinstance(data, dict):
             return None
+        if "protocol_version" in data:
+            protocol_version = validate_protocol_version(data["protocol_version"])
+        else:
+            protocol_version = V1_PROTOCOL_VERSION
+        raw_depth = data.get("depth_class")
+        depth_class: int | None = None
+        if raw_depth is not None:
+            if isinstance(raw_depth, bool) or not isinstance(raw_depth, int):
+                return None
+            if protocol_version == V2_PROTOCOL_VERSION and raw_depth not in V2_SUPPORTED_DEPTHS:
+                return None
+            if protocol_version == V1_PROTOCOL_VERSION and raw_depth != 10:
+                return None
+            depth_class = raw_depth
         return QueuedProofTask(
             job_id=UUID(str(data["job_id"])),
             user_id=UUID(str(data["user_id"])),
             attempt=int(data.get("attempt", 1)),
             raw_payload=raw,
             enqueued_at=str(data.get("enqueued_at", "")),
+            protocol_version=protocol_version,
+            depth_class=depth_class,
         )
     except Exception:
         return None
@@ -207,16 +233,37 @@ class RedisJobQueue:
         except Exception as exc:
             raise QueueUnavailableError(f"Redis ping failed: {exc}") from exc
 
-    def enqueue(self, job_id: UUID, user_id: UUID, *, attempt: int = 1) -> str:
-        payload = json.dumps(
-            {
-                "job_id": str(job_id),
-                "user_id": str(user_id),
-                "attempt": int(attempt),
-                "enqueued_at": datetime.now(timezone.utc).isoformat(),
-            },
-            separators=(",", ":"),
-        )
+    def enqueue(
+        self,
+        job_id: UUID,
+        user_id: UUID,
+        *,
+        attempt: int = 1,
+        protocol_version: str = V1_PROTOCOL_VERSION,
+        depth_class: int | None = None,
+    ) -> str:
+        version = validate_protocol_version(protocol_version)
+        if depth_class is not None:
+            if isinstance(depth_class, bool) or not isinstance(depth_class, int):
+                raise VersionDispatchError("depth_class must be an integer")
+            if version == V2_PROTOCOL_VERSION and depth_class not in V2_SUPPORTED_DEPTHS:
+                raise VersionDispatchError(
+                    f"Unsupported V2 depth_class: {depth_class!r}. Supported: {list(V2_SUPPORTED_DEPTHS)}"
+                )
+            if version == V1_PROTOCOL_VERSION and depth_class != 10:
+                raise VersionDispatchError(
+                    f"V1 only supports fixed depth_class=10, got {depth_class!r}"
+                )
+        body: dict[str, Any] = {
+            "job_id": str(job_id),
+            "user_id": str(user_id),
+            "attempt": int(attempt),
+            "protocol_version": version,
+            "enqueued_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if depth_class is not None:
+            body["depth_class"] = depth_class
+        payload = json.dumps(body, separators=(",", ":"))
         try:
             self._get_client().lpush(self.queue_name, payload)
             return payload
