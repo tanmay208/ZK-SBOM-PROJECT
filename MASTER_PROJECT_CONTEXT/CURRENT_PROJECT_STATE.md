@@ -1,41 +1,53 @@
-# Current Project State & AI Account Handoff Ledger
+# Current Project State & AI Account Handoff Ledger (v2.0)
 
-**Last Verified:** 2026-12-21 (Master Prompt 64 Synchronization after MP55–MP63)
-**Git Branch / HEAD:** `integration/role-consolidation-on-main` at `e886e427aa715dfde36fed37c2c07c9f6d50b1d4` (clean working tree; synchronized `0` behind / `0` ahead with `newrepo` — **DO NOT reset/discard/force-push or push to `origin`**)
-**Canonical Local Database:** `zkp_sbom_local_dev` (`postgres:16-alpine`, `127.0.0.1:5433`, DB `ZKP_SBOM_LOCAL_DEV`) at Alembic revision **`026`** (live-verified PostgreSQL `16.15`, rev `026`, `2026-12-21`; no Migration `027` applied)
-**Active Background Tasks:** **None** (MP52 safely paused after 6/6 compile, witness generation, and test suites; >5m `bb prove` run was cancelled)
+**Version:** `2.0` (MP83 Consolidation — supersedes archived [archive_v1_mp64/CURRENT_PROJECT_STATE_MP64.md](archive_v1_mp64/CURRENT_PROJECT_STATE_MP64.md))
+**Last Verified:** 2026-12-25 (post-MP82)
+**Git Branch:** `integration/role-consolidation-on-main` (primary remote: **`newrepo`** `https://github.com/tanmay208/ZK-SBOM-PROJECT.git` — **NEVER push to `origin`**)
+**Canonical Local Database:** `zkp_sbom_local_dev` (`postgres:16-alpine`, `127.0.0.1:5433`, DB `ZKP_SBOM_LOCAL_DEV`, PG `16.15`) at Alembic revision **`028`** (`20` `ENABLE + FORCE RLS` tables)
+**V2 Manifest Digest:** `14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9` (`6` segments, `check_hashes=True`)
 
 ---
 
-## Status Matrix (Strict MP53/MP54 Labels)
+## Status Matrix
 
 | Area / Milestone | Status | Verified Evidence |
 |---|---|---|
 | **Original Stages A–G** | `IMPLEMENTED_AND_VERIFIED` | Historical foundation closed Oct 2026 |
 | **Phase 1 — V1 Proving Performance** | `IMPLEMENTED_AND_VERIFIED` | Bounded `ThreadPoolExecutor` in `prover_service.py` |
-| **Phase 2A/2B — Redis Worker & Checkpoints** | `IMPLEMENTED_AND_VERIFIED` | `zkp_service.app.worker`, `zkp_sbom_local_redis`, rev `018`, `checkpoint.py` |
-| **Phase 3A/3B — RLS, Roles, Rate Limit & Audit** | `IMPLEMENTED_AND_VERIFIED` | `ENABLE + FORCE RLS`, rev `019`–`021`, Redis Lua limiter, immutable `public.audit_events` *(Note: legacy `test_phase3a_pg_rls_security.py` mutates cluster-wide role passwords on port `5439`; do NOT run against live canonical cluster)* |
-| **Phase 4 — Vulnerability Intelligence & Isolated Scheduler** | `IMPLEMENTED_AND_VERIFIED` | `nvd`/`osv`/`epss`/`cisa_kev`/`github` live-validated (`gitlab` `CONFIGURATION_MISSING` locally); dedicated `zkp_vuln_scheduler_role` & `session_user` isolation deployed via rev `022`–`026` |
-| **Phase 5A (MP48/49/49A) — V2 Specifications** | `IMPLEMENTED_AND_VERIFIED` | Specifications & genuine BN254 vectors completed (`PASS`) under `E:\Project_Audit_Reports\Master_Prompt_{48,49,49A}` |
-| **Phase 5B (MP50) — V2 Python Helpers, Manifest & Noir Vectors** | `IMPLEMENTED_AND_VERIFIED` | `v2_commitments.py`, `v2_manifest.py`, `v2_vectors.py`, `circuits_v2_vectors/` (`5/5` Noir `0.32.0` tests) & Python foundation tests |
-| **Phase 5C-1 (MP52) — V2 Noir Circuits (`V2_CIRCUITS/`)** | `IMPLEMENTED_NOT_FULLY_VERIFIED — CONDITIONAL PASS` | 6 binary circuits created (`segment_init_v2_d{5,7,10,12}`, `segment_mid_v2`, `segment_final_v2`) + `shared_v2`; **6/6 compiled** (`nargo 0.32.0`), ABIs verified (`8/8/8/8/5/4`), **24/24** V2 circuit-package Noir tests (`17/17` `shared_v2` sequential, `4/4` `segment_mid_v2`, `3/3` `segment_final_v2`), **5/5** separate `circuits_v2_vectors` tests, **29/29** combined Python tests (`test_v2_crypto_foundation.py` + `test_prover_service.py`), `d5` witness solved, `git diff --check` passed. **Outstanding:** Empirical `bb prove` & `bb verify` NOT completed (`d5` timed out >5m in 2-CPU container); expected proof sizes (`2,400`/`2,304`/`2,272` B) remain unverified expectations. |
-| **Master Prompts 53–62 — Context, Cleanup & GitHub Sync** | `IMPLEMENTED_AND_VERIFIED` | 13 onboarding docs created; MP56–MP61 retired disposable caches, `scratch/`, `dist/`, Stage21/Stage-D legacy runners, `.bin/nargo`, and `backend/.pytest_cache/`; `bootstrap.ps1` & `scripts/inspect_staging_readonly.py` updated/restored; 4 logical commits pushed cleanly to `newrepo` (`e886e427aa715dfde36fed37c2c07c9f6d50b1d4`). |
-| **Stage 5C-2..5C-5 (VK gen, Manifest, Mig `027`, Dispatch)** | `PLANNED` | **NOT STARTED** — awaiting Docker Desktop startup and explicit Stage 5C-2 authorization |
-| **Phase 5 Workstreams 3–5 (VEX, CI/CD, SPDX)** | `PLANNED` | Not started |
+| **Phase 2A/2B — Redis Worker & Checkpoints** | `IMPLEMENTED_AND_VERIFIED` | `zkp_service.app.worker`, authenticated Redis 7, rev `018`, `checkpoint.py` |
+| **Phase 3A/3B — RLS, Roles, Rate Limit & Audit** | `IMPLEMENTED_AND_VERIFIED` | `20` `ENABLE + FORCE RLS` tables, `7` least-privilege roles, Redis Lua limiter, immutable `public.audit_events`, `test_phase3b_ratelimit_and_audit.py` `10/10` (MP82) |
+| **Phase 4 — Vulnerability Intelligence & Isolated Scheduler** | `IMPLEMENTED_AND_VERIFIED` | `nvd`/`osv`/`epss`/`cisa_kev`/`github` live-validated; `zkp_vuln_scheduler_role` isolated via `session_user`, denied `vulnerability.vex_statements` |
+| **Phase 5 — WS1 (V2 Circuits & Runtime, MP48–MP71, MP81–MP82)** | `PASS` | `6` packages, `v2_manifest.json` accepted, Migration `027`, strict `version_dispatch.py`, in-container non-root `execute_v2_segment_proof_local()` (`uid 10001`, `:ro` CRS), live Compose depth-5 proof `2,400` B (`verified: 1`) |
+| **Phase 5 — WS2 (Cryptographic Policy Binding)** | `PASS` | 7-field `policy_commitment_v2` & `8/5/4` ABIs verified |
+| **Phase 5 — WS3 (VEX Integration, MP72, MP79)** | `PASS` | Migration `028` live (`vulnerability.vex_statements`), RLS/grants verified, VEX tests passing |
+| **Phase 5 — WS4 (CI/CD Integration, MP73, MP76–MP77)** | `PASS` | `.github/workflows/ci.yml` (`5/5` green on `fbc9f5a`, run `51112983579`), `findings=0`, `pip check` & `pip-audit` clean |
+| **Phase 5 — WS5 (SPDX & DSSE/Ed25519, MP74, MP79, MP81)** | `PASS` | SPDX `2.2`/`2.3`, DSSE/Ed25519 (`cryptography==51.0.1`), `MP80-01` & `MP80-02` closed (`5/5` tests) |
+| **MP79 — Security & Infrastructure Hardening** | `IMPLEMENTED_AND_VERIFIED` | Non-root `appuser` (`uid 10001`) across all 7 app/worker containers, Redis `--requirepass`, `127.0.0.1:8000`, `sha256:` image pins, `pytest==9.0.3`, Migration `028` deployed |
+| **MP80 — Deep Forensic Security Audit** | `COMPLETE` | `0` Critical/High/Medium findings; `7 LOW`, `3 INFO` documented |
+| **MP81 — DSSE Remediation & Non-Root Verification** | `IMPLEMENTED_AND_VERIFIED` | `MP80-01`, `MP80-02` closed; `MP80-06` verified safe; MP80 exit-1 resolved |
+| **MP82 — Live Compose V2 E2E & Regression Closure** | `PASS` | `398/398` tests passing; live Compose `mainproject-zkp-worker-1` (`uid 10001`) depth-5 E2E `verified: 1` |
 
 ---
 
-## Repository Cleanup & Protected Paths Status (Post-MP61 / MP62)
-- **Completed Cleanup (`MP56`–`MP61`):** Disposable build caches, `scratch/`, `dist/`, superseded docs/inventories, Stage21/Stage-D legacy acceptance runners (`run_live_256_acceptance*.py`, `recover_and_verify_acceptance_linux.py`, `audit_stage_d_final_evidence.py`, `.bak_d5_repair`, `launch_full_acceptance.sh`, `stage21_payload.json`), unused Linux ELF `.bin/nargo`, and `backend/.pytest_cache/` have been retired. `bootstrap.ps1` now points directly to `AI_AGENT_START_HERE.md` and `CURRENT_PROJECT_STATE.md`. `scripts/inspect_staging_readonly.py` is restored and active.
-- **Preserved & Protected Paths:**
-  - `archive/proofs/temp/` (`RAT-005`: `261` files, `751,992` B), remaining `master_archive/` (`138` files), and unlisted legacy scripts (e.g., `scripts/inspect_phase_a.py`) remain untouched.
-  - `.bin/` retains active host verification launchers (`bb`, `bb.cmd`, `bb.exe`); container proving uses `/root/.nargo/bin/nargo` (`0.32.0`) and `bb` (`0.46.1`).
-  - `V2_CIRCUITS/*/target/*.json` (all 6 SHA-256 verified), `MASTER_SEGMENT_32/`, `circuits_dev/`, `circuits_v2_vectors/`, `archive/proofs/*.zip`, `frontend/src/app/{certificates,proofs}/[id]/page.tsx`, and active frontend imports (`@/config/navigation`, `@/providers`, `@/api/types`) remain **protected**.
+## Running Container Inventory (Post-MP82)
+- `mainproject-sbom-service-1` (`healthy`, `uid 10001`, `zkp_sbom_role`)
+- `mainproject-vulnerability-service-1` (`healthy`, `uid 10001`, `zkp_vuln_role`)
+- `mainproject-vulnerability-worker-1` (`healthy`, `uid 10001`, `zkp_vuln_scheduler_role`)
+- `mainproject-policy-service-1` (`healthy`, `uid 10001`, `zkp_policy_role`)
+- `mainproject-zkp-service-1` (`healthy`, `uid 10001`, `zkp_zkp_api_role`)
+- `mainproject-zkp-worker-1` (running, `uid 10001`, `zkp_zkp_worker_role`, `V2_EXECUTOR_MODE=local`, `:ro` `/opt/bb-crs/{init,segment}`, `:ro` `/V2_CIRCUITS`, `:rw` `/archive/v2`)
+- `mainproject-verification-service-1` (`healthy`, `uid 10001`, `zkp_verification_role`, `httpx==0.28.1`)
+- `zkp_sbom_local_redis` (`healthy`, `sha256:` pinned, `--requirepass`)
+- `mainproject-api-gateway-1` (`healthy`, `sha256:` pinned, `127.0.0.1:8000`)
+- `zkp_sbom_local_dev` (running, PG `16.15`, `127.0.0.1:5433`, rev `028`)
 
----
+## Deferred Non-Blocking Limitations
+- `MP80-03` (`LOW`): JWT `iss`/`aud`, `kid` rotation, `jti` denylist.
+- `MP80-04` (`LOW`): Infrastructure container `uid=0`, `cap_drop: [ALL]`, `read_only: true`, limits on `redis`/`api-gateway`.
+- `MP80-05` (`LOW`): Nginx `server_tokens off;` and gateway-level security headers.
+- `MP80-08` (`INFO`): Static Ed25519 DSSE (not Sigstore/Fulcio/Rekor).
+- `MP80-09` (`INFO`) / `MP80-10` (`INFO`): Minor constant/typing cleanups.
+- `archive/v2/` holds local runtime proof evidence — **do not commit**.
 
-## Container & Service Inventory
-All 10 local containers live-verified running on Docker Engine `29.10.2` (`12` CPUs, `15.62 GiB` RAM, `2026-12-21`): `zkp_sbom_local_dev` (`edd58c0ae3c1`, PostgreSQL `16.15`, rev `026`), `zkp_sbom_local_redis` (`a4c7df6ea7af`, `PONG`, `DBSIZE=0`), `mainproject-api-gateway-1` (`f28e904dac47`), `mainproject-sbom-service-1` (`193d9733b1a2`), `mainproject-policy-service-1` (`a897306c3ae4`), `mainproject-vulnerability-service-1` (`17ed4c0468a2`, `zkp_vuln_role`), `mainproject-vulnerability-worker-1` (`52eee2b7a6b3`, `zkp_vuln_scheduler_role`), `mainproject-zkp-service-1` (`24fb0662f2a2`, `nargo 0.32.0`, `bb 0.46.1`), `mainproject-zkp-worker-1` (`79324a5ce8a5`), `mainproject-verification-service-1` (`df953394c72a`).
-
-## Next Authorized Action Gate
-Wait for explicit user authorization before executing **Stage 5C-2** (`bb write_vk`, witness generation, sequential `bb prove` / `bb verify`, empirical proof-size measurements, and `V2_CIRCUITS/v2_manifest.json`) or Migration `027`.
+## Next Authorized Stage
+Phase 5 is **closed (`PASS`)**. Pending explicit user authorization for the next roadmap stage (e.g., frontend/scalability phase or optional deferred hardening `MP80-03/04/05`).
