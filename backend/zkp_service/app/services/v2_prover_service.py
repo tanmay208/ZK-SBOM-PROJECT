@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -221,11 +222,166 @@ def build_v2_init_prover_toml(
     return "\n".join(lines) + "\n", public_inputs
 
 
+DEFAULT_NARGO_BIN = "/opt/nargo/bin/nargo"
+DEFAULT_BB_BIN = "/opt/bb/bb"
+
+
+def resolve_v2_toolchain_paths() -> tuple[Path, Path, Path]:
+    """Resolve non-root V2 toolchain binaries and circuit root, failing closed if invalid."""
+    nargo_bin = Path(os.environ.get("V2_NARGO_BIN", DEFAULT_NARGO_BIN))
+    bb_bin = Path(os.environ.get("V2_BB_BIN", DEFAULT_BB_BIN))
+    project_root = Path(__file__).resolve().parents[4]
+    v2_circuits_dir = Path(os.environ.get("V2_CIRCUITS_DIR", str(project_root / "V2_CIRCUITS")))
+    if not nargo_bin.is_file() or not os.access(nargo_bin, os.X_OK):
+        raise VersionDispatchError(f"V2 nargo binary missing or not executable: {nargo_bin}")
+    if not bb_bin.is_file() or not os.access(bb_bin, os.X_OK):
+        raise VersionDispatchError(f"V2 bb binary missing or not executable: {bb_bin}")
+    if not v2_circuits_dir.is_dir():
+        raise VersionDispatchError(f"V2 circuits directory missing: {v2_circuits_dir}")
+    return nargo_bin, bb_bin, v2_circuits_dir
+
+
 def select_v2_crs_dir(spec: DispatchedCircuitSpec) -> Path:
     """Select the pre-populated read-only CRS directory matching circuit gate count."""
     if spec.segment_role == "init":
         return Path(os.environ.get("V2_INIT_CRS_DIR", str(DEFAULT_CONTAINER_CRS)))
     return Path(os.environ.get("V2_SEGMENT_CRS_DIR", str(DEFAULT_HOST_CRS)))
+
+
+def execute_v2_segment_proof_local(
+    spec: DispatchedCircuitSpec,
+    prover_toml: str,
+    *,
+    output_dir: Path | None = None,
+    crs_dir: Path | None = None,
+    timeout_seconds: int = 900,
+) -> V2ProofResult:
+    """
+    Execute real V2 witness generation (nargo execute), proof generation (bb prove),
+    and cryptographic verification (bb verify) directly inside the non-root worker
+    container using /opt/nargo/bin/nargo, /opt/bb/bb, read-only V2_CIRCUITS/, and
+    read-only CRS mounts. Never writes into read-only mounts and never uses root paths
+    or nested Docker execution.
+    """
+    if spec.protocol_version != V2_PROTOCOL_VERSION:
+        raise CrossVersionError(
+            f"V2ProverService refuses non-V2 protocol_version {spec.protocol_version!r}"
+        )
+
+    verified_spec = resolve_circuit_spec(
+        protocol_version=V2_PROTOCOL_VERSION,
+        segment_role=spec.segment_role,
+        depth_class=spec.depth_class,
+        segment_id=spec.segment_id,
+        public_input_schema_version="v2",
+        verify_hashes=True,
+    )
+
+    nargo_bin, bb_bin, v2_circuits_dir = resolve_v2_toolchain_paths()
+    resolved_crs = crs_dir if crs_dir is not None else select_v2_crs_dir(verified_spec)
+    if not (resolved_crs / "bn254_g1.dat").is_file() or not (resolved_crs / "bn254_g2.dat").is_file():
+        raise VersionDispatchError(f"Missing CRS files (bn254_g1.dat/bn254_g2.dat) under {resolved_crs}")
+
+    t0 = time.monotonic()
+    scratch_dir = Path(tempfile.mkdtemp(prefix="zksbom_v2_local_"))
+    persist_dir: Path | None = Path(output_dir) if output_dir is not None else None
+    try:
+        shared_dst = scratch_dir / "shared_v2"
+        seg_dst = scratch_dir / verified_spec.segment_id
+        shutil.copytree(v2_circuits_dir / "shared_v2", shared_dst)
+        shutil.copytree(v2_circuits_dir / verified_spec.segment_id, seg_dst)
+        (seg_dst / "Prover.toml").write_text(prover_toml, encoding="utf-8")
+
+        # 1. Witness generation (nargo execute)
+        w_proc = subprocess.run(
+            [str(nargo_bin), "execute", verified_spec.segment_id],
+            cwd=str(seg_dst),
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+        witness_path = seg_dst / "target" / f"{verified_spec.segment_id}.gz"
+        if w_proc.returncode != 0 or not witness_path.is_file():
+            raise VersionDispatchError(
+                f"V2 witness generation failed for {verified_spec.segment_id} (rc={w_proc.returncode})"
+            )
+
+        # 2. Proof generation (bb prove)
+        acir_path = v2_circuits_dir / verified_spec.segment_id / "target" / f"{verified_spec.segment_id}.json"
+        vk_path = v2_circuits_dir / verified_spec.segment_id / "target" / "vk"
+        scratch_proof = scratch_dir / f"{verified_spec.segment_id}.proof"
+        p_proc = subprocess.run(
+            [
+                str(bb_bin), "prove", "-v",
+                "-c", str(resolved_crs),
+                "-b", str(acir_path),
+                "-w", str(witness_path),
+                "-o", str(scratch_proof),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+        if p_proc.returncode != 0 or not scratch_proof.is_file():
+            raise VersionDispatchError(
+                f"V2 proof generation failed for {verified_spec.segment_id} (rc={p_proc.returncode})"
+            )
+
+        proof_bytes = scratch_proof.read_bytes()
+        validate_proof_for_spec(
+            verified_spec,
+            proof_bytes,
+            proof_protocol_version=V2_PROTOCOL_VERSION,
+            vk_protocol_version=V2_PROTOCOL_VERSION,
+            vk_sha256=verified_spec.vk_sha256,
+            public_input_schema_version="v2",
+        )
+
+        # 3. Cryptographic verification (bb verify)
+        v_proc = subprocess.run(
+            [
+                str(bb_bin), "verify", "-v",
+                "-c", str(resolved_crs),
+                "-k", str(vk_path),
+                "-p", str(scratch_proof),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+        combined_verify_out = (v_proc.stdout or "") + "\n" + (v_proc.stderr or "")
+        if v_proc.returncode != 0 or "verified: 1" not in combined_verify_out:
+            raise VersionDispatchError(
+                f"V2 proof verification failed for {verified_spec.segment_id} (rc={v_proc.returncode})"
+            )
+
+        persisted_path: str | None = None
+        if persist_dir is not None:
+            persist_dir.mkdir(parents=True, exist_ok=True)
+            dst_proof = persist_dir / f"{verified_spec.segment_id}.proof"
+            tmp_proof = persist_dir / f".{verified_spec.segment_id}.proof.tmp"
+            tmp_proof.write_bytes(proof_bytes)
+            tmp_proof.replace(dst_proof)
+            persisted_path = str(dst_proof)
+
+        elapsed = time.monotonic() - t0
+        return V2ProofResult(
+            segment_id=verified_spec.segment_id,
+            protocol_version=V2_PROTOCOL_VERSION,
+            depth_class=verified_spec.depth_class,
+            proof_bytes=proof_bytes,
+            proof_sha256=hashlib.sha256(proof_bytes).hexdigest(),
+            proof_size_bytes=len(proof_bytes),
+            witness_size_bytes=witness_path.stat().st_size,
+            acir_sha256=verified_spec.acir_sha256,
+            vk_sha256=verified_spec.vk_sha256,
+            manifest_digest=verified_spec.manifest_digest or "",
+            verified=True,
+            elapsed_seconds=elapsed,
+            proof_path=persisted_path,
+        )
+    finally:
+        shutil.rmtree(scratch_dir, ignore_errors=True)
 
 
 def execute_v2_segment_proof_docker(
@@ -287,7 +443,7 @@ def execute_v2_segment_proof_docker(
             f"cp -a /V2_CIRCUITS/{verified_spec.segment_id} /tmp/work/{verified_spec.segment_id}; "
             f"cp /work/{verified_spec.segment_id}.toml /tmp/work/{verified_spec.segment_id}/Prover.toml; "
             f"cd /tmp/work/{verified_spec.segment_id}; "
-            f"/root/.nargo/bin/nargo execute {verified_spec.segment_id}; "
+            f"{os.environ.get('V2_NARGO_BIN', DEFAULT_NARGO_BIN)} execute {verified_spec.segment_id}; "
             f"cp target/{verified_spec.segment_id}.gz /work/{verified_spec.segment_id}.gz"
         ),
     ]
@@ -298,15 +454,16 @@ def execute_v2_segment_proof_docker(
         )
 
     # 2. Proof generation (bb prove)
+    bb_bin = os.environ.get("V2_BB_BIN", DEFAULT_BB_BIN)
     prove_cmd = [
         "docker", "run", "--rm", "--network=none", "--cpus=2", "--memory=8g",
-        "--entrypoint", "/root/.bb/bb",
-        "-v", f"{resolved_crs}:/root/.bb-crs:ro",
+        "--entrypoint", bb_bin,
+        "-v", f"{resolved_crs}:/opt/bb-crs:ro",
         "-v", f"{v2_circuits_dir}:/V2_CIRCUITS:ro",
         "-v", f"{work_dir}:/work",
         docker_image,
         "prove", "-v",
-        "-c", "/root/.bb-crs",
+        "-c", "/opt/bb-crs",
         "-b", f"/V2_CIRCUITS/{verified_spec.segment_id}/target/{verified_spec.segment_id}.json",
         "-w", f"/work/{verified_spec.segment_id}.gz",
         "-o", f"/work/{verified_spec.segment_id}.proof",
@@ -330,13 +487,13 @@ def execute_v2_segment_proof_docker(
     # 3. Cryptographic verification (bb verify)
     verify_cmd = [
         "docker", "run", "--rm", "--network=none", "--cpus=2", "--memory=8g",
-        "--entrypoint", "/root/.bb/bb",
-        "-v", f"{resolved_crs}:/root/.bb-crs:ro",
+        "--entrypoint", bb_bin,
+        "-v", f"{resolved_crs}:/opt/bb-crs:ro",
         "-v", f"{v2_circuits_dir}:/V2_CIRCUITS:ro",
         "-v", f"{work_dir}:/work:ro",
         docker_image,
         "verify", "-v",
-        "-c", "/root/.bb-crs",
+        "-c", "/opt/bb-crs",
         "-k", f"/V2_CIRCUITS/{verified_spec.segment_id}/target/vk",
         "-p", f"/work/{verified_spec.segment_id}.proof",
     ]
@@ -400,7 +557,21 @@ class V2ProverService:
                     "V2 proving runtime is not enabled on this worker (set ZKP_V2_RUNTIME_ENABLED=1); "
                     "no fallback to V1"
                 )
-            executor: Callable[[DispatchedCircuitSpec, str], V2ProofResult] = execute_v2_segment_proof_docker
+            mode = os.environ.get("V2_EXECUTOR_MODE", "").strip().lower()
+            archive_root = os.environ.get("V2_ARCHIVE_DIR", "").strip()
+            if mode == "local" or (
+                not mode
+                and Path(os.environ.get("V2_NARGO_BIN", DEFAULT_NARGO_BIN)).is_file()
+                and Path(os.environ.get("V2_BB_BIN", DEFAULT_BB_BIN)).is_file()
+            ):
+                job_out = (Path(archive_root) / str(job_id)) if archive_root else None
+
+                def _local_exec(s: DispatchedCircuitSpec, t: str) -> V2ProofResult:
+                    return execute_v2_segment_proof_local(s, t, output_dir=job_out)
+
+                executor: Callable[[DispatchedCircuitSpec, str], V2ProofResult] = _local_exec
+            else:
+                executor = execute_v2_segment_proof_docker
         else:
             executor = self._executor
 

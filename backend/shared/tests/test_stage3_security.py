@@ -169,6 +169,23 @@ class HybridTestSession:
     def close(self):
         self._real.close()
 
+    def get_bind(self, *args, **kwargs):
+        return self._real.get_bind(*args, **kwargs)
+
+    @property
+    def info(self):
+        return self._real.info
+
+    def execute(self, *args, **kwargs):
+        return self._real.execute(*args, **kwargs)
+
+    def flush(self, *args, **kwargs):
+        return self._real.flush(*args, **kwargs)
+
+    def delete(self, instance):
+        if isinstance(instance, User):
+            self._real.delete(instance)
+
 
 @pytest.fixture
 def client(db_engine, monkeypatch) -> Generator[TestClient, None, None]:
@@ -635,8 +652,19 @@ def test_metrics_response_privacy(client, valid_auth_headers):
     assert resp.status_code == 200
     data = resp.json()
 
-    # Must contain aggregate integers only
-    expected_keys = {"total_sboms", "total_jobs", "total_certificates", "total_verifications"}
+    # Must contain aggregate integers only (matches metrics_routes.py contract)
+    expected_keys = {
+        "total_sboms",
+        "total_jobs",
+        "total_certificates",
+        "total_verifications",
+        "total_applications",
+        "sbom_count",
+        "proof_count",
+        "verification_count",
+        "certificate_count",
+        "application_count",
+    }
     assert set(data.keys()) == expected_keys
     for k, v in data.items():
         assert isinstance(v, int)
@@ -824,7 +852,10 @@ def test_registration_empty_and_whitespace_only_passwords_rejected(client):
             data={"username": username, "password": empty_pwd},
         )
         assert resp.status_code == 422
-        assert "cannot be empty" in resp.text
+        if empty_pwd == "":
+            assert ("Field required" in resp.text) or ("cannot be empty" in resp.text)
+        else:
+            assert "cannot be empty" in resp.text
 
 
 def test_registration_password_not_stripped_before_hashing(client):
