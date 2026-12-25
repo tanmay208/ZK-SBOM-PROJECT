@@ -12,3 +12,4 @@ python-multipart==0.0.32
 
 packageurl-python==0.16.0
 redis==8.2.1
+cryptography==51.0.1

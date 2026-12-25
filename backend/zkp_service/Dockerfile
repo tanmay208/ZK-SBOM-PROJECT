@@ -28,4 +28,12 @@ COPY verification_service /app/verification_service
 ENV PYTHONPATH=/app
 EXPOSE 8003
 
+RUN useradd --system --uid 10001 --create-home appuser && \
+    cp -a /root/.nargo /opt/nargo && chmod -R a+rX /opt/nargo && \
+    cp -a /root/.bb /opt/bb && chmod -R a+rX /opt/bb && \
+    chown -R appuser:appuser /app
+ENV HOME=/home/appuser
+ENV PATH="/opt/nargo/bin:/opt/bb:${PATH}"
+USER appuser
+
 CMD ["uvicorn", "zkp_service.app.main:app", "--host", "0.0.0.0", "--port", "8003"]

@@ -20,4 +20,7 @@ COPY verification_service /app/verification_service
 ENV PYTHONPATH=/app
 EXPOSE 8000
 
+RUN useradd --system --uid 10001 --create-home appuser && chown -R appuser:appuser /app
+USER appuser
+
 CMD ["uvicorn", "sbom_service.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

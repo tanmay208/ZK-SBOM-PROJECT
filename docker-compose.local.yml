@@ -39,13 +39,15 @@
 services:
   # Redis Queue for Durable ZKP Proving Dispatch (Phase 2A)
   redis:
-    image: redis:7-alpine
+    image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: zkp_sbom_local_redis
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -54,9 +56,9 @@ services:
 
   # API Gateway — Nginx reverse proxy routing requests to local microservices
   api-gateway:
-    image: nginx:alpine
+    image: nginx@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
     ports:
-      - "8000:80"
+      - "127.0.0.1:8000:80"
     volumes:
       - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -102,7 +104,7 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
     depends_on:
       redis:
@@ -139,7 +141,7 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
     depends_on:
       redis:
@@ -171,7 +173,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD_VULN_SCHEDULER:?DB_PASSWORD_VULN_SCHEDULER must be set}
       - DB_SSL_MODE=disable
       - DB_ECHO=false
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - VULN_SCHEDULER_POLL_SECONDS=60
       - VULN_SYSTEM_PRINCIPAL=vulnerability_scheduler
     depends_on:
@@ -212,7 +214,7 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
     depends_on:
       redis:
@@ -251,7 +253,7 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
     depends_on:
       redis:
@@ -284,6 +286,9 @@ services:
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
       - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
       - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
+      - ./V2_CIRCUITS:/V2_CIRCUITS:ro
+      - E:/Project_Audit_Reports/Master_Prompt_65B/crs_container:/opt/bb-crs/init:ro
+      - C:/Users/tanma/.bb-crs:/opt/bb-crs/segment:ro
       - ./archive:/archive
       - ./archive:/archives
     env_file:
@@ -299,10 +304,18 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
       - ZKP_MAX_JOB_RETRIES=2
       - ZKP_CHUNK_WORKERS=2
+      - ZKP_V2_RUNTIME_ENABLED=1
+      - V2_EXECUTOR_MODE=local
+      - V2_NARGO_BIN=/opt/nargo/bin/nargo
+      - V2_BB_BIN=/opt/bb/bb
+      - V2_CIRCUITS_DIR=/V2_CIRCUITS
+      - V2_INIT_CRS_DIR=/opt/bb-crs/init
+      - V2_SEGMENT_CRS_DIR=/opt/bb-crs/segment
+      - V2_ARCHIVE_DIR=/archive/v2
     depends_on:
       redis:
         condition: service_healthy
@@ -342,7 +355,7 @@ services:
       - DB_SSL_MODE=disable
       - DB_ECHO=false
       - CRYPTO_PROFILE=prod
-      - REDIS_URL=redis://redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
     depends_on:
       redis:

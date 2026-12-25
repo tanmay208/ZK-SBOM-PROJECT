@@ -1,59 +1,39 @@
-# Phase 5 — V2 Implementation Status & Freeze Record
+# Phase 5 — V2 Implementation Status & Closure Record
 
-**Last Verified:** 2026-12-15 (Master Prompt 54 Synchronization)
-**Freeze Status:** **TEMPORARY DEVELOPMENT PAUSE AFTER STAGE 5C-1** (`IMPLEMENTED_NOT_FULLY_VERIFIED — CONDITIONAL PASS`)
+**Last Verified:** 2026-12-25 (MP83 Consolidation — supersedes archived [archive_v1_mp64/PHASE_5_V2_IMPLEMENTATION_STATUS_MP54.md](archive_v1_mp64/PHASE_5_V2_IMPLEMENTATION_STATUS_MP54.md))
+**Status:** **`PASS`** (All 5 workstreams WS1–WS5 complete; non-blocking `LOW`/`INFO` items documented)
 
 ---
 
 ## 1. Milestone Ledger
-- **Stage 5A (MP48/49/49A Specifications):** `IMPLEMENTED_AND_VERIFIED` (`PASS`) — Architecture and soundness reports in `E:\Project_Audit_Reports\Master_Prompt_{48,49,49A}\`.
-- **Stage 5B (MP50 Foundation):** `IMPLEMENTED_AND_VERIFIED` (`PASS`) — `backend/shared/crypto/v2_commitments.py`, `v2_manifest.py`, `v2_vectors.py`, and `circuits_v2_vectors/` (`5/5` Noir `0.32.0` tests). Manifest uses `artifact_status = "pending_milestone_5c"` (`compiled_artifact_sha256 = None`, `vk_sha256 = None`) until Stage 5C-2.
-- **Phase 5C Planning (MP51):** `IMPLEMENTED_AND_VERIFIED` (`PASS`) — 8 specification deliverables under `E:\Project_Audit_Reports\Master_Prompt_51\`.
-- **Stage 5C-1 (MP52 V2 Circuits in `V2_CIRCUITS/`):** `IMPLEMENTED_NOT_FULLY_VERIFIED — CONDITIONAL PASS`.
-- **Stage 5C-2 (Empirical `bb prove` / `bb verify` + `bb write_vk` + `v2_manifest.json`), Stage 5C-3 (Migration `027`), Stage 5C-4 (Prover/Verifier Dispatch), Stage 5C-5 (Deployment), Workstreams 3–5 (VEX, CI/CD, SPDX):** `PLANNED` — **DO NOT START without explicit user authorization.**
+- **5A (MP48/49/49A Specs):** `PASS`
+- **5B (MP50 Foundation):** `PASS` (`v2_commitments.py`, `v2_manifest.py`, `v2_vectors.py`, `circuits_v2_vectors/`)
+- **5C-1 (MP52 V2 Circuits):** `PASS` (`6/6` compiled via `nargo 0.32.0`)
+- **5C-2 (MP65–MP67 VKs, Proofs & Manifest):** `PASS` (`manifest_digest: 14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9`)
+- **5C-3–5C-5 (MP68–MP70 Mig `027`, Dispatch, Deployment):** `PASS`
+- **MP71 (`V2ProverService` Integration):** `PASS`
+- **MP72 (WS3 VEX):** `PASS` (Migration `028` deployed in MP79 Stage E)
+- **MP73 & MP76–MP77 (WS4 CI/CD):** `PASS` (Hosted run `51112983579`, `5/5` green on `fbc9f5a`)
+- **MP74 (WS5 SPDX & Provenance):** `PASS` (DSSE/Ed25519 added in MP79; `MP80-01`/`02` closed in MP81)
+- **MP79 (Security & Infra Hardening + Mig `028`):** `PASS`
+- **MP80 (Deep Forensic Audit):** `COMPLETE` (`0` Critical/High/Medium)
+- **MP81 (DSSE Fixes & Non-Root Depth-5 Proof):** `PASS`
+- **MP82 (In-Container V2 Executor, `:ro` CRS, Live Compose E2E & Regression Closure):** `PASS` (`398/398` tests)
 
----
+## 2. Six V2 Packages (`V2_CIRCUITS/`)
+| Package | Depth | Capacity | Public Inputs | Proof Size (B) | Source / ACIR / VK |
+| --- | :---: | ---: | :---: | ---: | :---: |
+| `segment_init_v2_d5` | `5` | `32` | `8` | `2,400` | Verified intact |
+| `segment_init_v2_d7` | `7` | `128` | `8` | `2,400` | Verified intact |
+| `segment_init_v2_d10` | `10` | `1,024` | `8` | `2,400` | Verified intact |
+| `segment_init_v2_d12` | `12` | `4,096` | `8` | `2,400` | Verified intact |
+| `segment_mid_v2` | N/A | N/A | `5` | `2,304` | Verified intact |
+| `segment_final_v2` | N/A | N/A | `4` | `2,272` | Verified intact |
 
-## 2. Stage 5C-1 Implemented Deliverables & Verification Breakdown
-
-### Compiled V2 Packages & Public-Input ABIs (`nargo 0.32.0`)
-All six binary circuit packages (plus shared library `shared_v2`) compiled cleanly (`rc=0`) and match the accepted `8/8/8/8/5/4` public-input ABI order:
-1. `V2_CIRCUITS/segment_init_v2_d5/target/segment_init_v2_d5.json` (`43,840,271` bytes, `8` public inputs)
-2. `V2_CIRCUITS/segment_init_v2_d7/target/segment_init_v2_d7.json` (`47,253,168` bytes, `8` public inputs)
-3. `V2_CIRCUITS/segment_init_v2_d10/target/segment_init_v2_d10.json` (`52,365,455` bytes, `8` public inputs)
-4. `V2_CIRCUITS/segment_init_v2_d12/target/segment_init_v2_d12.json` (`55,775,830` bytes, `8` public inputs)
-5. `V2_CIRCUITS/segment_mid_v2/target/segment_mid_v2.json` (`30,186,689` bytes, `5` public inputs)
-6. `V2_CIRCUITS/segment_final_v2/target/segment_final_v2.json` (`29,133,644` bytes, `4` public inputs)
-
-### Test & Witness Results Breakdown (Strictly Categorized)
-- **V2 Circuit-Package Noir Tests (`24/24` passed):**
-  - `shared_v2`: **17/17 passed sequentially** *(parallel execution previously hit container OOM exit code `137`; always run sequentially)*.
-  - `segment_mid_v2`: **4/4 passed**.
-  - `segment_final_v2`: **3/3 passed**.
-- **Cross-Language Vector Tests (`5/5` passed — separate from the 24 circuit-package tests):**
-  - `circuits_v2_vectors`: **5/5 passed**.
-- **Python Combined Test Execution (`29/29` passed):**
-  - `test_v2_crypto_foundation.py` + `test_prover_service.py`: **29/29 passed** in the reported MP52 combined run (`24` + `5`).
-- **Witness Generation & Diff Hygiene:**
-  - `nargo execute witness` on `segment_init_v2_d5`: **PASS** (witness successfully solved).
-  - `git diff --check`: **PASS** (exit code `0`).
-
-### Outstanding Verification Gap (Why Status Is `CONDITIONAL PASS`)
-- **Empirical `bb prove` and `bb verify` validation was NOT completed** (`bb` `0.46.1`). The `d5` proving attempt exceeded the available five-minute execution window in the two-CPU container and was safely cancelled (`0` active background tasks remain).
-- **Unverified Proof-Size Expectations:** Expected serialized proof sizes (`Init: 2,400 bytes`, `Mid: 2,304 bytes`, `Final: 2,272 bytes`) remain **expectations**, not empirically measured results, until Stage 5C-2 completes `bb prove` and `bb verify`.
-
----
-
-## 3. Compiled V2 Artifact Preservation Rules
-`V2_CIRCUITS/*/target/*.json` are **active Stage 5C-1 deliverables** required for Stage 5C-2 (`bb write_vk`, `bb prove`, `bb verify`, `v2_manifest.json`). They MUST NOT be:
-- Deleted as generic build caches;
-- Moved or pruned during repository cleanup;
-- Regenerated unnecessarily; or
-- Replaced without verifying compatibility and recording new artifact SHA-256 hashes.
-
-All six circuit source packages, `V2_CIRCUITS/shared_v2/`, `MASTER_SEGMENT_32/`, `circuits_dev/`, `circuits_v2_vectors/`, and all V1 VKs/proofs remain strictly preserved.
-
----
-
-## 4. Next Implementation Milestone (Awaiting Separate Authorization)
-- **Stage 5C-2:** Run `bb prove`, `bb verify`, and `bb write_vk` across all 6 compiled circuits, verify empirical proof sizes, populate `V2_CIRCUITS/v2_manifest.json` (`compiled_verified`), and record SHA-256 artifact and VK digests. **Do NOT begin without explicit user authorization.**
+## 3. MP82 Live Compose Non-Root Proof Evidence
+- **Container:** `mainproject-zkp-worker-1` (`uid 10001`, `appuser`, `V2_EXECUTOR_MODE=local`, `/opt/bb-crs/init:ro`, `/V2_CIRCUITS:ro`, `/archive/v2:rw`)
+- **Job ID:** `4d7aea8d-19c6-4d58-abb4-717058aec131` (`313.09s`, no V1 fallback)
+- **Proof:** `2,400` B, SHA-256 `9a634563bcdd05a60412998823906a907c6fffbc0fe213e8775e40395c684af2`
+- **Verification:** Independent `bb verify` inside `mainproject-zkp-worker-1` → `verified: 1` (exit `0`).
+- **Audit Qualification:** Structured audit log `proof_job_completed` (`outcome: "success"`) was emitted directly by the worker; the follow-up disposable-DB readback query used column name `event_type` instead of the table's actual column name before container teardown. Durable PG audit persistence is independently verified by `test_phase3b_ratelimit_and_audit.py` (`10/10`).
+- **Scope Note:** Only depth-5 was re-proven in the live Compose MP82 run (all 6 circuits were proven/verified in MP66).
