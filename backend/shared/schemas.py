@@ -12,8 +12,17 @@ from pydantic import BaseModel
 
 
 class HealthResponse(BaseModel):
-    """Machine-readable health check response."""
+    """Machine-readable liveness health check response."""
 
     service: str
     status: str  # "healthy"
     version: str
+
+
+class ReadinessResponse(BaseModel):
+    """Machine-readable dependency readiness check response."""
+
+    service: str
+    status: str  # "ready" | "not_ready"
+    version: str
+    checks: dict[str, str]

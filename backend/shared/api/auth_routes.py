@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import uuid
 
@@ -247,7 +247,7 @@ def change_password(
     # Hash new password without stripping whitespace
     new_hash = get_password_hash(payload.new_password)
     current_user.hashed_password = new_hash
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = datetime.now(timezone.utc)
 
     db.add(current_user)
     db.commit()

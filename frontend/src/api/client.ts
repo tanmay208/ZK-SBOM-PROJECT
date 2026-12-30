@@ -6,6 +6,7 @@ interface RequestConfig extends RequestInit {
   data?: unknown;
   params?: Record<string, string>;
   skipAuth?: boolean;
+  timeoutMs?: number;
 }
 
 /**
@@ -13,7 +14,7 @@ interface RequestConfig extends RequestInit {
  * Handles JSON/FormData, authorization header injection, and error normalization.
  */
 export async function apiClient<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
-  const { data, params, headers, skipAuth, ...customConfig } = config;
+  const { data, params, headers, skipAuth, timeoutMs, signal: callerSignal, ...customConfig } = config;
   const token = authTransport.getToken();
 
   const requestHeaders = new Headers(headers);
@@ -40,9 +41,30 @@ export async function apiClient<T>(endpoint: string, config: RequestConfig = {})
     url += `?${searchParams.toString()}`;
   }
 
+  const effectiveTimeout = timeoutMs ?? API_CONFIG.TIMEOUT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const onCallerAbort = () => controller.abort();
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      throw new ApiError("Request was cancelled.", 0, "ABORTED");
+    }
+    callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+
+  if (effectiveTimeout > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, effectiveTimeout);
+  }
+
   const fetchConfig: RequestInit = {
     ...customConfig,
     headers: requestHeaders,
+    signal: controller.signal,
     body: data instanceof FormData || data instanceof URLSearchParams ? data : (data ? JSON.stringify(data) : undefined),
   };
 
@@ -63,7 +85,20 @@ export async function apiClient<T>(endpoint: string, config: RequestConfig = {})
     if (error instanceof ApiError) {
       throw error;
     }
+    if (timedOut) {
+      throw new ApiError("The request timed out. Please try again.", 0, "TIMEOUT");
+    }
+    if (callerSignal?.aborted) {
+      throw new ApiError("Request was cancelled.", 0, "ABORTED");
+    }
     throw new ApiError("Unable to connect to the server. Please check your network connection or try again later.", 0, "NETWORK_ERROR");
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    if (callerSignal) {
+      callerSignal.removeEventListener("abort", onCallerAbort);
+    }
   }
 }
 

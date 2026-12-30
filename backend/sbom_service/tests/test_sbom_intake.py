@@ -38,12 +38,21 @@ from sbom_service.app.main import app
 # ---------------------------------------------------------------------------
 from shared.auth import get_current_user
 from shared.models.user import User
+from shared.security import sbom_upload_rate_limiter
+
 
 @pytest.fixture(autouse=True)
 def override_current_user():
-    app.dependency_overrides[get_current_user] = lambda: User(id=uuid.UUID("11111111-1111-1111-1111-111111111111"), username="vendor", role="vendor")
-    yield
+    """Assign each test a unique isolated vendor identity and clean its rate-limit bucket."""
+    test_user_id = uuid.uuid4()
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=test_user_id,
+        username=f"vendor_{test_user_id.hex[:8]}",
+        role="vendor",
+    )
+    yield test_user_id
     app.dependency_overrides.pop(get_current_user, None)
+    sbom_upload_rate_limiter.reset(f"user:{test_user_id}")
 
 @pytest.fixture()
 def client() -> Generator[TestClient, None, None]:
@@ -465,6 +474,13 @@ class TestSBOMIntakeService:
             )
         session.rollback.assert_called_once()
 
+    def test_ingest_type_hints_resolve_uuid_at_runtime(self) -> None:
+        """MFAP-01-002: Ensure explicit uuid import allows runtime annotation resolution."""
+        import typing
+        from sbom_service.app.services.sbom_intake_service import SBOMIntakeService
+        hints = typing.get_type_hints(SBOMIntakeService.ingest)
+        assert hints["user_id"] is uuid.UUID
+
     def test_db_error_triggers_rollback(self) -> None:
         from shared.exceptions import ServiceError as SvcServiceError
         session = MagicMock()
@@ -622,3 +638,27 @@ class TestSBOMRepository:
         assert isinstance(captured["obj"], SBOMUpload)
         assert captured["obj"].status == "pending"
         assert captured["obj"].raw_content == "{}"
+
+
+# ---------------------------------------------------------------------------
+# Rate-limiter isolation & enforcement verification (MFAP-01 Final Closure)
+# ---------------------------------------------------------------------------
+
+class TestSBOMRateLimitIsolation:
+    def test_rate_limit_enforces_429_without_disabling_limiter(
+        self, client: TestClient, override_current_user: uuid.UUID
+    ) -> None:
+        bad_payload = {**_VALID_PAYLOAD, "format": "SPDX"}
+        statuses = [
+            client.post("/api/v1/sbom/upload", json=bad_payload).status_code
+            for _ in range(sbom_upload_rate_limiter.max_requests + 1)
+        ]
+        assert statuses[:-1] == [422] * sbom_upload_rate_limiter.max_requests
+        assert statuses[-1] == 429
+
+    def test_separate_user_bucket_unaffected_by_prior_429(
+        self, client: TestClient
+    ) -> None:
+        bad_payload = {**_VALID_PAYLOAD, "format": "SPDX"}
+        resp = client.post("/api/v1/sbom/upload", json=bad_payload)
+        assert resp.status_code == 422

@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import socket
+import ssl
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -49,10 +50,14 @@ class QueuedProofTask:
 
 
 class _MinimalRespClient:
-    """Minimal stdlib RESP2 TCP client used only when `redis-py` is not installed."""
+    """Minimal stdlib RESP2 TCP/TLS client used only when `redis-py` is not installed in non-prod."""
 
     def __init__(self, url: str, socket_timeout: float = 5.0) -> None:
         parsed = urlparse(url)
+        scheme = (parsed.scheme or "").lower()
+        if scheme not in ("redis", "rediss"):
+            raise QueueUnavailableError(f"Unsupported Redis URL scheme: {scheme!r}")
+        self._use_tls = scheme == "rediss"
         self._host = parsed.hostname or "127.0.0.1"
         self._port = parsed.port or 6379
         self._password = parsed.password
@@ -98,19 +103,34 @@ class _MinimalRespClient:
     def execute(self, *args: Any, timeout: float | None = None) -> Any:
         to = timeout if timeout is not None else self._timeout
         try:
-            with socket.create_connection((self._host, self._port), timeout=to) as sock:
-                sock.settimeout(to)
-                f = sock.makefile("rb")
-                if self._password:
-                    sock.sendall(self._encode("AUTH", self._password))
-                    self._read_resp(f)
-                if self._db:
-                    sock.sendall(self._encode("SELECT", self._db))
-                    self._read_resp(f)
-                sock.sendall(self._encode(*args))
-                return self._read_resp(f)
-        except OSError as exc:
-            raise QueueUnavailableError(f"Redis unreachable at {self._host}:{self._port}: {exc}") from exc
+            raw_sock = socket.create_connection((self._host, self._port), timeout=to)
+            try:
+                raw_sock.settimeout(to)
+                if self._use_tls:
+                    ctx = ssl.create_default_context()
+                    ctx.check_hostname = True
+                    ctx.verify_mode = ssl.CERT_REQUIRED
+                    sock = ctx.wrap_socket(raw_sock, server_hostname=self._host)
+                else:
+                    sock = raw_sock
+                with sock:
+                    sock.settimeout(to)
+                    f = sock.makefile("rb")
+                    if self._password:
+                        sock.sendall(self._encode("AUTH", self._password))
+                        self._read_resp(f)
+                    if self._db:
+                        sock.sendall(self._encode("SELECT", self._db))
+                        self._read_resp(f)
+                    sock.sendall(self._encode(*args))
+                    return self._read_resp(f)
+            except BaseException:
+                raw_sock.close()
+                raise
+        except (OSError, ssl.SSLError) as exc:
+            raise QueueUnavailableError(
+                f"Redis unreachable at {self._host}:{self._port} ({type(exc).__name__})"
+            ) from exc
 
     def ping(self) -> bool:
         return self.execute("PING") == "PONG"
@@ -142,7 +162,20 @@ class _MinimalRespClient:
 
 
 def get_redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0").strip()
+    env_name = os.environ.get("ENVIRONMENT", "").strip().lower()
+    raw = os.environ.get("REDIS_URL", "").strip()
+    if not raw:
+        if env_name in ("local_dev", "production", "stage_g"):
+            raise QueueUnavailableError(
+                "REDIS_URL must be explicitly configured when ENVIRONMENT is local_dev, production, or stage_g"
+            )
+        return "redis://127.0.0.1:6379/0"
+    from shared.config import ConfigurationError, validate_redis_url
+
+    try:
+        return validate_redis_url(raw, environment=env_name, require_explicit=True)
+    except ConfigurationError as exc:
+        raise QueueUnavailableError(str(exc)) from exc
 
 
 def get_queue_name() -> str:
@@ -171,20 +204,30 @@ def _parse_task(raw: str) -> QueuedProofTask | None:
             protocol_version = validate_protocol_version(data["protocol_version"])
         else:
             protocol_version = V1_PROTOCOL_VERSION
+        raw_attempt = data.get("attempt", 1)
+        if isinstance(raw_attempt, bool):
+            return None
+        attempt = int(raw_attempt)
+        if attempt < 1:
+            return None
         raw_depth = data.get("depth_class")
         depth_class: int | None = None
-        if raw_depth is not None:
+        if protocol_version == V2_PROTOCOL_VERSION:
+            if raw_depth is None or isinstance(raw_depth, bool) or not isinstance(raw_depth, int):
+                return None
+            if raw_depth not in V2_SUPPORTED_DEPTHS:
+                return None
+            depth_class = raw_depth
+        elif raw_depth is not None:
             if isinstance(raw_depth, bool) or not isinstance(raw_depth, int):
                 return None
-            if protocol_version == V2_PROTOCOL_VERSION and raw_depth not in V2_SUPPORTED_DEPTHS:
-                return None
-            if protocol_version == V1_PROTOCOL_VERSION and raw_depth != 10:
+            if raw_depth != 10:
                 return None
             depth_class = raw_depth
         return QueuedProofTask(
             job_id=UUID(str(data["job_id"])),
             user_id=UUID(str(data["user_id"])),
-            attempt=int(data.get("attempt", 1)),
+            attempt=attempt,
             raw_payload=raw,
             enqueued_at=str(data.get("enqueued_at", "")),
             protocol_version=protocol_version,
@@ -213,16 +256,34 @@ class RedisJobQueue:
     def _get_client(self) -> Any:
         if self._client is not None:
             return self._client
+        env_name = os.environ.get("ENVIRONMENT", "").strip().lower()
+        from shared.config import ConfigurationError, validate_redis_url
+
+        try:
+            validated_url = validate_redis_url(
+                self.redis_url,
+                environment=env_name,
+                require_explicit=(env_name in ("local_dev", "production", "stage_g")),
+            )
+        except ConfigurationError as exc:
+            raise QueueUnavailableError(str(exc)) from exc
         try:
             import redis  # type: ignore
             self._client = redis.Redis.from_url(
-                self.redis_url,
+                validated_url,
                 decode_responses=True,
                 socket_connect_timeout=5,
                 socket_timeout=10,
             )
-        except ImportError:
-            self._client = _MinimalRespClient(self.redis_url, socket_timeout=5.0)
+        except ImportError as exc:
+            if env_name in ("production", "stage_g"):
+                raise QueueUnavailableError(
+                    "redis-py package is required when ENVIRONMENT is production or stage_g"
+                ) from exc
+            logger.warning(
+                "redis-py not installed; using minimal stdlib RESP client (non-production only)"
+            )
+            self._client = _MinimalRespClient(validated_url, socket_timeout=5.0)
         return self._client
 
     def ping(self) -> bool:
@@ -231,7 +292,7 @@ class RedisJobQueue:
         except QueueUnavailableError:
             raise
         except Exception as exc:
-            raise QueueUnavailableError(f"Redis ping failed: {exc}") from exc
+            raise QueueUnavailableError(f"Redis ping failed ({type(exc).__name__})") from exc
 
     def enqueue(
         self,
@@ -243,14 +304,19 @@ class RedisJobQueue:
         depth_class: int | None = None,
     ) -> str:
         version = validate_protocol_version(protocol_version)
-        if depth_class is not None:
-            if isinstance(depth_class, bool) or not isinstance(depth_class, int):
-                raise VersionDispatchError("depth_class must be an integer")
-            if version == V2_PROTOCOL_VERSION and depth_class not in V2_SUPPORTED_DEPTHS:
+        if version == V2_PROTOCOL_VERSION:
+            if depth_class is None or isinstance(depth_class, bool) or not isinstance(depth_class, int):
+                raise VersionDispatchError(
+                    f"V2 requires an explicit integer depth_class in {list(V2_SUPPORTED_DEPTHS)}"
+                )
+            if depth_class not in V2_SUPPORTED_DEPTHS:
                 raise VersionDispatchError(
                     f"Unsupported V2 depth_class: {depth_class!r}. Supported: {list(V2_SUPPORTED_DEPTHS)}"
                 )
-            if version == V1_PROTOCOL_VERSION and depth_class != 10:
+        elif depth_class is not None:
+            if isinstance(depth_class, bool) or not isinstance(depth_class, int):
+                raise VersionDispatchError("depth_class must be an integer")
+            if depth_class != 10:
                 raise VersionDispatchError(
                     f"V1 only supports fixed depth_class=10, got {depth_class!r}"
                 )
@@ -331,8 +397,33 @@ class RedisJobQueue:
             raise QueueUnavailableError(f"Failed to acknowledge proof job: {exc}") from exc
 
     def requeue_from_processing(self, task: QueuedProofTask, *, next_attempt: int) -> str:
-        """Enqueue next attempt and remove old payload from processing list."""
-        new_payload = self.enqueue(task.job_id, task.user_id, attempt=next_attempt)
+        """Enqueue next attempt preserving validated protocol metadata, then ack prior payload."""
+        version = validate_protocol_version(task.protocol_version)
+        depth_class = task.depth_class
+        if task.raw_payload:
+            canonical_task = _parse_task(task.raw_payload)
+            if canonical_task is None:
+                raise VersionDispatchError("Cannot requeue malformed or invalid processing payload")
+            if (
+                canonical_task.job_id != task.job_id
+                or canonical_task.user_id != task.user_id
+                or canonical_task.protocol_version != version
+                or canonical_task.depth_class != depth_class
+            ):
+                raise VersionDispatchError(
+                    "Retry task metadata does not match canonical processing payload"
+                )
+        if version == V2_PROTOCOL_VERSION and depth_class is None:
+            raise VersionDispatchError(
+                f"V2 retry requires an explicit depth_class in {list(V2_SUPPORTED_DEPTHS)}"
+            )
+        new_payload = self.enqueue(
+            task.job_id,
+            task.user_id,
+            attempt=next_attempt,
+            protocol_version=version,
+            depth_class=depth_class,
+        )
         self.ack(task.raw_payload)
         return new_payload
 

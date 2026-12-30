@@ -143,3 +143,63 @@ class SBOMUploadResponse(BaseModel):
             application_name=app_name,
             vendor=app_vendor,
         )
+
+
+# ---------------------------------------------------------------------------
+# Additive SPDX 2.2 / 2.3 schemas (MFAP-01-ENV-07)
+# ---------------------------------------------------------------------------
+
+class SpdxUploadRequest(BaseModel):
+    """Request body for POST /api/v1/sbom/upload/spdx."""
+
+    application_name: Annotated[str, Field(min_length=1, max_length=255)]
+    vendor: Annotated[str, Field(min_length=1, max_length=255)]
+    filename: Annotated[str | None, Field(default=None, max_length=512)] = None
+    content: Annotated[str, Field(min_length=1)]
+
+    @field_validator("application_name", "vendor")
+    @classmethod
+    def no_control_characters(cls, v: str) -> str:
+        if any(ord(c) < 32 and c not in ("\t",) for c in v):
+            raise ValueError("Field contains disallowed control characters")
+        return v
+
+
+class SpdxChecksumSchema(BaseModel):
+    algorithm: str
+    value: str
+
+
+class SpdxPackageMetadataResponse(BaseModel):
+    component_id: _uuid.UUID
+    spdx_id: str
+    name: str | None = None
+    version: str | None = None
+    purl: str | None = None
+    purpose: str | None = None
+    supplier: str | None = None
+    license_concluded: str | None = None
+    license_declared: str | None = None
+    checksums: list[SpdxChecksumSchema] = Field(default_factory=list)
+
+
+class SpdxRelationshipResponse(BaseModel):
+    position: int
+    spdx_element_id: str
+    relationship_type: str
+    related_spdx_element: str
+
+
+class SpdxMetadataResponse(BaseModel):
+    """Authorized readback of persisted SPDX 2.2 / 2.3 metadata (owner/admin only)."""
+
+    upload_id: _uuid.UUID
+    spdx_version: str
+    document_spdx_id: str
+    document_name: str
+    document_namespace: str | None = None
+    source_document_sha256: str
+    unsupported_fields: list[str] = Field(default_factory=list)
+    packages: list[SpdxPackageMetadataResponse] = Field(default_factory=list)
+    relationships: list[SpdxRelationshipResponse] = Field(default_factory=list)
+    created_at: datetime

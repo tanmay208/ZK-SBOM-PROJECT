@@ -523,6 +523,15 @@ class VerificationService:
                 "certificate_id": None,
             }
 
+        try:
+            request_uuid = UUID(str(request_id))
+        except (ValueError, TypeError):
+            return {
+                "valid": False,
+                "reason": "token_invalid",
+                "certificate_id": None,
+            }
+
         # Look up the certificate by its verification_request_id
         bind = self._session.get_bind() if callable(getattr(self._session, "get_bind", None)) else None
         if (
@@ -535,11 +544,11 @@ class VerificationService:
                 text(
                     "SELECT id FROM app_security.validate_public_certificate_by_request(:rid)"
                 ),
-                {"rid": UUID(request_id)},
+                {"rid": request_uuid},
             ).first()
             cert_id = row[0] if row else None
         else:
-            cert = self._repo.get_certificate_by_request_id(UUID(request_id))
+            cert = self._repo.get_certificate_by_request_id(request_uuid)
             cert_id = cert.id if cert else None
 
         if not cert_id:

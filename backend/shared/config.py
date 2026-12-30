@@ -28,9 +28,23 @@ SUPPORTED_SSL_MODES = frozenset(
 )
 
 
+def _env_bounded_int(name: str, default: int, *, minimum: int, maximum: int) -> int:
+    """Parse an integer environment variable with fail-closed bounds validation."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError(f"Invalid integer for {name}: must be between {minimum} and {maximum}") from exc
+    if value < minimum or value > maximum:
+        raise ConfigurationError(f"Invalid {name}={value}: must be between {minimum} and {maximum}")
+    return value
+
+
 @dataclass(frozen=True)
 class DatabaseSettings:
-    """PostgreSQL connection parameters."""
+    """PostgreSQL connection and pool parameters."""
 
     host: str = field(default_factory=lambda: os.getenv("DB_HOST", "localhost"))
     port: int = field(
@@ -52,6 +66,23 @@ class DatabaseSettings:
     echo: bool = field(
         default_factory=lambda: os.getenv("DB_ECHO", "false").lower() == "true"
     )
+    pool_size: int = field(
+        default_factory=lambda: _env_bounded_int("DB_POOL_SIZE", 2, minimum=1, maximum=100)
+    )
+    max_overflow: int = field(
+        default_factory=lambda: _env_bounded_int("DB_MAX_OVERFLOW", 2, minimum=0, maximum=100)
+    )
+    pool_timeout: int = field(
+        default_factory=lambda: _env_bounded_int("DB_POOL_TIMEOUT", 30, minimum=1, maximum=300)
+    )
+    pool_recycle: int = field(
+        default_factory=lambda: _env_bounded_int("DB_POOL_RECYCLE", 1800, minimum=60, maximum=86400)
+    )
+
+    @property
+    def max_total_connections(self) -> int:
+        """Maximum concurrent connections for a single SQLAlchemy pool instance."""
+        return self.pool_size + self.max_overflow
 
     @property
     def normalized_ssl_mode(self) -> str:
@@ -205,7 +236,154 @@ def _secret_error(name: str, value: str) -> str | None:
     return None
 
 
-def validate_config(db_settings: DatabaseSettings | None = None) -> DatabaseSettings:
+_ADVISORY_LOCK_WORKER_ROLES = frozenset({"zkp_zkp_worker_role", "zkp_vuln_scheduler_role"})
+_DEFAULT_SERVICE_POOL_COUNT = 7
+_DEFAULT_SUPABASE_MAX_CONNECTIONS = 60
+_DEFAULT_RESERVED_CONNECTIONS = 12
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+SERVICE_RUNTIME_ROLES: dict[str, str] = {
+    "sbom_service": "zkp_sbom_role",
+    "vulnerability_service": "zkp_vuln_role",
+    "vulnerability_worker": "zkp_vuln_scheduler_role",
+    "policy_service": "zkp_policy_role",
+    "zkp_service": "zkp_zkp_api_role",
+    "zkp_worker": "zkp_zkp_worker_role",
+    "verification_service": "zkp_verification_role",
+}
+PRIVILEGED_DB_ROLES = frozenset({"postgres", "supabase_admin", "rdsadmin", "cloudsqlsuperuser"})
+_INSECURE_TLS_CERT_MODES = frozenset({"none", "optional", "0", "false"})
+
+
+def validate_service_db_role(
+    db_user: str,
+    *,
+    service_name: str | None = None,
+    environment: str = "",
+) -> str:
+    """Validate that a service connects under its intended least-privilege DB principal."""
+    env_norm = (environment or "").strip().lower()
+    base_role = (db_user or "").split(".", 1)[0].strip().lower()
+    if not base_role:
+        raise ConfigurationError("DB_USER must not be empty")
+    if env_norm == "production" and base_role in PRIVILEGED_DB_ROLES:
+        raise ConfigurationError(
+            f"Privileged database role '{base_role}' is prohibited for runtime services in production"
+        )
+    if service_name:
+        svc_key = service_name.strip().lower().replace("-", "_")
+        expected = SERVICE_RUNTIME_ROLES.get(svc_key)
+        if expected and env_norm in ("production", "stage_g") and base_role != expected:
+            raise ConfigurationError(
+                f"Service '{service_name}' must use least-privilege role '{expected}', got '{base_role}'"
+            )
+    return base_role
+
+
+def validate_pool_budget(
+    db_settings: DatabaseSettings,
+    *,
+    service_count: int = _DEFAULT_SERVICE_POOL_COUNT,
+    connection_budget: int = _DEFAULT_SUPABASE_MAX_CONNECTIONS,
+    reserved_connections: int = _DEFAULT_RESERVED_CONNECTIONS,
+) -> int:
+    """Validate total theoretical pool connections fit within the database budget.
+
+    Returns the computed theoretical peak connections across all service pools.
+    """
+    if service_count < 1 or connection_budget < 1 or reserved_connections < 0:
+        raise ConfigurationError("Invalid pool budget parameters")
+    available = connection_budget - reserved_connections
+    if available < 1:
+        raise ConfigurationError(
+            f"Reserved connections ({reserved_connections}) leave no budget from {connection_budget}"
+        )
+    peak_total = db_settings.max_total_connections * service_count
+    if peak_total > available:
+        raise ConfigurationError(
+            f"Configured pool sizing ({db_settings.pool_size}+{db_settings.max_overflow}="
+            f"{db_settings.max_total_connections} per service x {service_count} services = {peak_total}) "
+            f"exceeds available connection budget ({available} of {connection_budget} after reserving {reserved_connections})."
+        )
+    return peak_total
+
+
+def validate_pooler_advisory_lock_safety(port: int, username: str) -> None:
+    """Reject Supabase transaction pooler port 6543 for roles requiring session advisory locks."""
+    base_role = (username or "").split(".", 1)[0].strip().lower()
+    if port == 6543 and base_role in _ADVISORY_LOCK_WORKER_ROLES:
+        raise ConfigurationError(
+            f"Transaction pooler port 6543 is incompatible with session advisory locks used by "
+            f"'{base_role}'. Use the session pooler on port 5432 or a direct connection."
+        )
+
+
+def validate_supavisor_username(username: str, host: str) -> dict[str, Any]:
+    """Non-mutating check for Supavisor `<role>.<project_ref>` username formatting."""
+    user_clean = (username or "").strip()
+    host_clean = (host or "").strip().lower()
+    is_supavisor = "pooler.supabase" in host_clean
+    is_custom_zkp_role = user_clean.startswith("zkp_")
+    has_tenant_suffix = "." in user_clean and all(part for part in user_clean.split(".", 1))
+    requires_suffix = is_supavisor and is_custom_zkp_role and not has_tenant_suffix
+    return {
+        "is_supavisor": is_supavisor,
+        "is_custom_zkp_role": is_custom_zkp_role,
+        "has_tenant_suffix": has_tenant_suffix,
+        "valid": not requires_suffix,
+        "expected_format": "<role>.<project_ref>" if is_supavisor and is_custom_zkp_role else user_clean,
+    }
+
+
+def validate_redis_url(
+    redis_url: str | None,
+    *,
+    environment: str = "",
+    require_explicit: bool = False,
+) -> str:
+    """Validate Redis URL scheme and TLS posture without logging credentials."""
+    env_norm = (environment or "").strip().lower()
+    raw = (redis_url or "").strip()
+    if not raw:
+        if require_explicit or env_norm == "production":
+            raise ConfigurationError(
+                "REDIS_URL must be explicitly set; insecure localhost fallback is prohibited"
+            )
+        return ""
+    parsed = urllib.parse.urlparse(raw)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("redis", "rediss"):
+        raise ConfigurationError(
+            f"Invalid REDIS_URL scheme '{scheme}'; must be 'redis' or 'rediss'"
+        )
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ConfigurationError("REDIS_URL must include a hostname")
+    if env_norm in ("production", "stage_g") and host not in _LOOPBACK_HOSTS:
+        if scheme != "rediss":
+            raise ConfigurationError(
+                f"Non-loopback REDIS_URL in ENVIRONMENT='{env_norm}' must use TLS ('rediss://')"
+            )
+        if not parsed.password:
+            raise ConfigurationError(
+                f"Non-loopback REDIS_URL in ENVIRONMENT='{env_norm}' must include authentication credentials"
+            )
+    if scheme == "rediss" and env_norm in ("production", "stage_g"):
+        params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        for key in ("ssl_cert_reqs", "ssl_check_hostname"):
+            vals = [v.strip().lower() for v in params.get(key, [])]
+            if any(v in _INSECURE_TLS_CERT_MODES for v in vals):
+                raise ConfigurationError(
+                    f"REDIS_URL must not disable TLS verification via '{key}' in ENVIRONMENT='{env_norm}'"
+                )
+    return raw
+
+
+def validate_config(
+    db_settings: DatabaseSettings | None = None,
+    *,
+    service_name: str | None = None,
+) -> DatabaseSettings:
     """Validate critical configuration and fail closed on errors.
 
     Raises ConfigurationError if:
@@ -282,6 +460,57 @@ def validate_config(db_settings: DatabaseSettings | None = None) -> DatabaseSett
         db_settings.validate_tls()
     except ConfigurationError as err:
         errors.append(str(err))
+
+    # Enforce session-pooler safety for advisory-lock worker roles
+    try:
+        validate_pooler_advisory_lock_safety(db_settings.port, db_settings.user)
+    except ConfigurationError as err:
+        errors.append(str(err))
+
+    # Enforce least-privilege runtime DB principal (reject postgres/supabase_admin in production)
+    if environment == "production" or (service_name and environment == "stage_g"):
+        try:
+            validate_service_db_role(
+                db_settings.user,
+                service_name=service_name,
+                environment=environment,
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
+
+    # Enforce connection pool budget in production/stage_g or when explicitly configured
+    budget_env = os.environ.get("DB_CONNECTION_BUDGET", "").strip()
+    if environment in ("production", "stage_g") or budget_env:
+        try:
+            service_count = _env_bounded_int(
+                "DB_SERVICE_POOL_COUNT", _DEFAULT_SERVICE_POOL_COUNT, minimum=1, maximum=64
+            )
+            conn_budget = _env_bounded_int(
+                "DB_CONNECTION_BUDGET", _DEFAULT_SUPABASE_MAX_CONNECTIONS, minimum=1, maximum=10000
+            )
+            reserved = _env_bounded_int(
+                "DB_RESERVED_CONNECTIONS", _DEFAULT_RESERVED_CONNECTIONS, minimum=0, maximum=1000
+            )
+            validate_pool_budget(
+                db_settings,
+                service_count=service_count,
+                connection_budget=conn_budget,
+                reserved_connections=reserved,
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
+
+    # Validate REDIS_URL whenever provided, and require it explicitly in production
+    redis_url_env = os.environ.get("REDIS_URL", "")
+    if redis_url_env.strip() or environment == "production":
+        try:
+            validate_redis_url(
+                redis_url_env,
+                environment=environment,
+                require_explicit=(environment == "production"),
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
         
     jwt_secret = os.environ.get("JWT_SECRET_KEY", "")
     cert_secret = os.environ.get("CERTIFICATE_SECRET_KEY", "")
@@ -319,4 +548,81 @@ def validate_config(db_settings: DatabaseSettings | None = None) -> DatabaseSett
 
     # Log safe connection info for operational visibility
     logger.info("Configuration validated — connecting to %s", db_settings.safe_url)
+    return db_settings
+
+
+def validate_worker_config(
+    service_name: str,
+    db_settings: DatabaseSettings | None = None,
+) -> DatabaseSettings:
+    """Fail-closed startup validation for background workers (no HTTP JWT/cert keys required)."""
+    if db_settings is None:
+        db_settings = get_db_settings()
+
+    errors: list[str] = []
+    if not db_settings.password:
+        errors.append("DB_PASSWORD is not set — refusing to start worker with empty password")
+    if not db_settings.host:
+        errors.append("DB_HOST is not set")
+    if not db_settings.name:
+        errors.append("DB_NAME is not set")
+
+    environment = os.environ.get("ENVIRONMENT", "").strip().lower()
+    try:
+        db_settings.validate_tls()
+    except ConfigurationError as err:
+        errors.append(str(err))
+    try:
+        validate_pooler_advisory_lock_safety(db_settings.port, db_settings.user)
+    except ConfigurationError as err:
+        errors.append(str(err))
+    if environment in ("production", "stage_g"):
+        try:
+            validate_service_db_role(
+                db_settings.user,
+                service_name=service_name,
+                environment=environment,
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
+    budget_env = os.environ.get("DB_CONNECTION_BUDGET", "").strip()
+    if environment in ("production", "stage_g") or budget_env:
+        try:
+            service_count = _env_bounded_int(
+                "DB_SERVICE_POOL_COUNT", _DEFAULT_SERVICE_POOL_COUNT, minimum=1, maximum=64
+            )
+            conn_budget = _env_bounded_int(
+                "DB_CONNECTION_BUDGET", _DEFAULT_SUPABASE_MAX_CONNECTIONS, minimum=1, maximum=10000
+            )
+            reserved = _env_bounded_int(
+                "DB_RESERVED_CONNECTIONS", _DEFAULT_RESERVED_CONNECTIONS, minimum=0, maximum=1000
+            )
+            validate_pool_budget(
+                db_settings,
+                service_count=service_count,
+                connection_budget=conn_budget,
+                reserved_connections=reserved,
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
+
+    redis_url_env = os.environ.get("REDIS_URL", "")
+    if redis_url_env.strip() or environment == "production":
+        try:
+            validate_redis_url(
+                redis_url_env,
+                environment=environment,
+                require_explicit=(environment == "production"),
+            )
+        except ConfigurationError as err:
+            errors.append(str(err))
+
+    if errors:
+        for err in errors:
+            logger.error("Worker configuration validation failed (%s): %s", service_name, err)
+        raise ConfigurationError(
+            f"Worker '{service_name}' configuration invalid ({len(errors)} error(s)): {'; '.join(errors)}"
+        )
+
+    logger.info("Worker configuration validated (%s) — connecting to %s", service_name, db_settings.safe_url)
     return db_settings

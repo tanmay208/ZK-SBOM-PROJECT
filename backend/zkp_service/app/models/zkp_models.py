@@ -17,6 +17,8 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
+    CHAR,
     Column,
     DateTime,
     Index,
@@ -76,9 +78,63 @@ class ProofJob(Base):
     )
     completed_at = Column(DateTime, nullable=True)
     proof_archive_hash = Column(String(128), nullable=True)
+    # Additive version-scoped V2 metadata (Migration 030; NULL for legacy V1 rows)
+    protocol_version = Column(String(10), nullable=True)
+    public_input_schema_version = Column(String(16), nullable=True)
+    depth_class = Column(Integer, nullable=True)
+    manifest_digest = Column(CHAR(64), nullable=True)
+    total_chunks = Column(Integer, nullable=True)
+    total_segments = Column(Integer, nullable=True)
 
     from sqlalchemy.orm import relationship
     chunks = relationship("ChunkProofSet", backref="job", cascade="all, delete-orphan")
+
+
+class V2JobCommitment(Base):
+    """Version-scoped V2 commitment & immutable 7-field policy parameters (Migration 030)."""
+
+    __tablename__ = "v2_job_commitments"
+    __table_args__ = {"schema": "zkp"}
+
+    proof_job_id = Column(
+        Uuid,
+        ForeignKey("zkp.proof_jobs.id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=False,
+    )
+    user_id = Column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    sbom_upload_id = Column(
+        Uuid,
+        ForeignKey("sbom.sbom_uploads.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    snapshot_id = Column(
+        Uuid,
+        ForeignKey("vulnerability.vulnerability_snapshots.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    policy_id = Column(
+        Uuid,
+        ForeignKey("policy.security_policies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    protocol_version = Column(String(10), nullable=False, default="2.0")
+    public_input_schema_version = Column(String(16), nullable=False, default="v2")
+    manifest_digest = Column(CHAR(64), nullable=False)
+    depth_class = Column(Integer, nullable=False)
+    total_chunks = Column(Integer, nullable=False)
+    total_segments = Column(Integer, nullable=False)
+    active_component_count = Column(Integer, nullable=False)
+    sbom_root_v2 = Column(String(66), nullable=False)
+    vulnerability_smt_root_v2 = Column(String(66), nullable=False)
+    policy_commitment_v2 = Column(String(66), nullable=False)
+    policy_id_field = Column(String(66), nullable=False)
+    policy_revision = Column(Integer, nullable=False)
+    policy_max_cvss_int = Column(Integer, nullable=False)
+    policy_min_coverage_pct = Column(Integer, nullable=False)
+    policy_allow_unscored = Column(Boolean, nullable=False)
+    policy_ecosystem_mask = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class ChunkProofSet(Base):

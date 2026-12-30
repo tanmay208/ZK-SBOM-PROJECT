@@ -40,13 +40,14 @@ test("SBOM List - Sensitive fields should not be rendered", () => {
   }
 });
 
-test("SBOM Upload - Max 10MB file validation", () => {
-  const MAX_SIZE = 10 * 1024 * 1024;
+test("SBOM Upload - Max 8MB raw file validation (reserves 2MB JSON envelope headroom)", () => {
+  const MAX_SIZE = 8 * 1024 * 1024;
   const oversizedFileSize = MAX_SIZE + 1;
   const validFileSize = MAX_SIZE - 1000;
 
   assert.strictEqual(oversizedFileSize > MAX_SIZE, true, "Oversized file triggers validation error");
   assert.strictEqual(validFileSize <= MAX_SIZE, true, "Valid file passes size check");
+  assert.strictEqual(MAX_SIZE < 10 * 1024 * 1024, true, "Raw file cap stays below 10 MiB backend/gateway limit");
 });
 
 test("SBOM Upload - Format validation", () => {

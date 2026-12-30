@@ -42,7 +42,7 @@ def test_whitespace_only_jwt_fails_startup_even_at_production_length(clean_env):
                 "DB_HOST": "test_host",
                 "DB_NAME": "test_name",
                 "JWT_SECRET_KEY": " " * 32,
-                "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d",
+                "CERTIFICATE_SECRET_KEY": "cert_fixture_" + "0123456789" * 2,
                 "CRYPTO_PROFILE": "prod",
         }
     )

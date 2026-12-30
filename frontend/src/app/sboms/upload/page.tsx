@@ -37,7 +37,9 @@ import {
   X
 } from "lucide-react";
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+// 8 MiB raw-file cap leaves 2 MiB headroom for JSON envelope & escaping overhead
+// under the 10 MiB Nginx gateway (client_max_body_size 10m) and FastAPI middleware limits.
+export const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MiB
 
 // Helper to format bytes
 function formatFileSize(bytes: number): string {
@@ -141,7 +143,7 @@ function SbomUploadForm() {
 
     // Size validation
     if (selected.size > MAX_FILE_SIZE_BYTES) {
-      setValidationError("File exceeds maximum allowed size of 10 MB.");
+      setValidationError("File exceeds maximum allowed size of 8 MB (reserving headroom for JSON upload envelope).");
       setFile(null);
       return;
     }
@@ -767,7 +769,7 @@ function SbomUploadForm() {
                           Drop your CycloneDX JSON file here, or <span className="text-primary underline">browse</span>
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          Maximum file size: 10 MB. Serialized UTF-8 JSON.
+                          Maximum file size: 8 MB. Serialized UTF-8 JSON.
                         </p>
                       </div>
                     </div>
@@ -869,7 +871,7 @@ function SbomUploadForm() {
               </div>
               <div className="flex justify-between border-b border-border/40 pb-1">
                 <span>Max Payload</span>
-                <span className="font-medium text-foreground">10 MB</span>
+                <span className="font-medium text-foreground">8 MB</span>
               </div>
               <div className="flex justify-between border-b border-border/40 pb-1">
                 <span>Tree Construction</span>

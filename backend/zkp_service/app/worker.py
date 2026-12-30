@@ -130,9 +130,19 @@ def reclaim_stale_processing(
                         job.id,
                         error_message=f"Recovered from crashed worker (attempt {task.attempt})",
                     )
-                queue.requeue_from_processing(task, next_attempt=task.attempt + 1)
-                logger.warning("Reclaimed stranded job %s from :processing (next attempt %d).", job.id, task.attempt + 1)
-                reclaimed += 1
+                try:
+                    queue.requeue_from_processing(task, next_attempt=task.attempt + 1)
+                    logger.warning("Reclaimed stranded job %s from :processing (next attempt %d).", job.id, task.attempt + 1)
+                    reclaimed += 1
+                except VersionDispatchError as exc:
+                    logger.error(
+                        "Rejected stranded retry for job %s due to invalid protocol metadata (%s)",
+                        job.id,
+                        type(exc).__name__,
+                    )
+                    repo.update_job_status(job.id, "failed", error_message="Proof generation failed")
+                    queue.move_to_dead_letter(raw)
+                    reclaimed += 1
             else:
                 repo.update_job_status(
                     job.id,
@@ -352,10 +362,20 @@ def process_queued_task(
                 return prover.process_job(task.job_id, user_id=effective_user_id)
 
         def _execute_v2(spec):
+            from zkp_service.app.services.v2_witness_builder import build_v2_bundle_for_job
+
+            if task_depth is None:
+                raise VersionDispatchError(f"V2 job {task.job_id} missing required depth_class")
+            bundle = build_v2_bundle_for_job(
+                db,
+                job,
+                manifest_digest=spec.manifest_digest or "",
+                explicit_depth=task_depth,
+            )
             v2_prover = v2_prover_factory(db)
-            return v2_prover.process_job(
+            return v2_prover.process_multisegment_job(
                 task.job_id,
-                spec=spec,
+                bundle=bundle,
                 user_id=effective_user_id,
             )
 
@@ -443,8 +463,18 @@ def process_queued_task(
                     error_message=f"Retry scheduled after attempt {task.attempt}",
                 )
             logger.warning("Re-queueing job %s for retry attempt %d/%d.", task.job_id, next_attempt, retries_limit + 1)
-            queue.requeue_from_processing(task, next_attempt=next_attempt)
-            return "retried"
+            try:
+                queue.requeue_from_processing(task, next_attempt=next_attempt)
+                return "retried"
+            except VersionDispatchError as exc:
+                logger.error(
+                    "Rejected retry for job %s due to invalid protocol metadata (%s)",
+                    task.job_id,
+                    type(exc).__name__,
+                )
+                repo.update_job_status(task.job_id, "failed", error_message="Proof generation failed")
+                queue.move_to_dead_letter(task.raw_payload)
+                return "rejected_invalid_version"
 
         if current_status in ("pending", "assembling_witness", "running"):
             repo.update_job_status(
@@ -566,5 +596,8 @@ def run_worker_loop(
 
 if __name__ == "__main__":
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
+    from shared.config import validate_worker_config
+
+    validate_worker_config("zkp_worker")
     get_engine()
     run_worker_loop()

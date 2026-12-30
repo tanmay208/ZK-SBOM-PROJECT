@@ -4,16 +4,18 @@ Database connection abstraction.
 Provides a SQLAlchemy engine factory, session dependency for FastAPI,
 and the declarative Base used by all service models.
 
-All five services share ONE SQL Server 2022 instance (DATABASE_SCHEMA.md).
-Logical separation is achieved through SQL schemas:
+All microservices share one PostgreSQL 16 instance (DATABASE_SCHEMA.md).
+Logical separation is achieved through PostgreSQL schemas:
   sbom, vulnerability, policy, zkp, verification
+and enforced with Row-Level Security (RLS) and least-privilege runtime roles.
 
 Service names (sbom_service, etc.) are NOT the same as SQL schema names.
 """
 
 from __future__ import annotations
 
-from typing import Generator
+import re
+from typing import Any, Generator
 from uuid import UUID
 
 from sqlalchemy import create_engine, event, text
@@ -121,6 +123,9 @@ def _propagate_tenant_context_after_begin(session: Session, transaction, connect
         _apply_pg_system_principal(connection, sys_principal)
 
 
+_SAFE_SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
 def init_engine(settings: DatabaseSettings | None = None) -> Engine:
     """Create the module-level engine and session factory.
 
@@ -129,11 +134,21 @@ def init_engine(settings: DatabaseSettings | None = None) -> Engine:
     global _engine, _SessionLocal
     if settings is None:
         settings = get_db_settings()
-    _engine = create_engine(
-        settings.url,
-        echo=settings.echo,
-        pool_pre_ping=True,
-    )
+    url = settings.url
+    engine_kwargs: dict[str, Any] = {
+        "echo": settings.echo,
+        "pool_pre_ping": True,
+    }
+    if not str(url).startswith("sqlite"):
+        engine_kwargs.update(
+            {
+                "pool_size": settings.pool_size,
+                "max_overflow": settings.max_overflow,
+                "pool_timeout": settings.pool_timeout,
+                "pool_recycle": settings.pool_recycle,
+            }
+        )
+    _engine = create_engine(url, **engine_kwargs)
     _SessionLocal = sessionmaker(
         bind=_engine, autocommit=False, autoflush=False
     )
@@ -156,20 +171,20 @@ def get_session() -> Generator[Session, None, None]:
         yield session
     finally:
         session.info.pop(TENANT_USER_ID_INFO_KEY, None)
+        session.info.pop(SYSTEM_PRINCIPAL_INFO_KEY, None)
         session.close()
 
 
 def ensure_schemas(engine: Engine) -> None:
-    """Create the five logical SQL schemas if they do not exist.
+    """Create the five logical PostgreSQL schemas if they do not exist.
 
-    SQL Server requires explicit schema creation before tables can
-    reference them.  This is idempotent.
+    Schema identifiers are validated against the static ``SQL_SCHEMAS``
+    allowlist and a strict identifier regex before quoting. This is idempotent.
     """
     with engine.connect() as conn:
         for schema in SQL_SCHEMAS:
-            conn.execute(
-                text(
-                    f'CREATE SCHEMA IF NOT EXISTS "{schema}"'
-                )
-            )
+            if schema not in SQL_SCHEMAS or not _SAFE_SCHEMA_RE.match(schema):
+                raise ValueError(f"Refusing to create disallowed schema identifier: {schema!r}")
+            quoted = engine.dialect.identifier_preparer.quote_schema(schema)
+            conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {quoted}"))
         conn.commit()

@@ -122,11 +122,21 @@ def _digest_identifier(raw_identifier: str) -> str:
 
 
 def _get_redis_client(redis_url: str, timeout_seconds: float = 1.5) -> Any:
+    from shared.config import ConfigurationError, validate_redis_url
+
+    try:
+        validated_url = validate_redis_url(
+            redis_url,
+            environment=os.environ.get("ENVIRONMENT", ""),
+            require_explicit=False,
+        )
+    except ConfigurationError as exc:
+        raise RateLimitBackendUnavailable(str(exc)) from exc
     try:
         import redis as redis_lib  # type: ignore
 
         return redis_lib.Redis.from_url(
-            redis_url,
+            validated_url,
             decode_responses=True,
             socket_connect_timeout=timeout_seconds,
             socket_timeout=timeout_seconds,

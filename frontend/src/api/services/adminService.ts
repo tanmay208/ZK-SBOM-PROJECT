@@ -28,7 +28,7 @@ export const adminService = {
   },
 
   getUser: async (userId: string): Promise<AdminUser> => {
-    return apiClient<AdminUser>(`/api/v1/admin/users/${userId}`, {
+    return apiClient<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, {
       method: "GET",
     });
   },
@@ -37,7 +37,7 @@ export const adminService = {
     userId: string,
     payload: UserRoleUpdateRequest
   ): Promise<AdminUser> => {
-    return apiClient<AdminUser>(`/api/v1/admin/users/${userId}/role`, {
+    return apiClient<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(userId)}/role`, {
       method: "PATCH",
       data: payload,
     });
@@ -47,7 +47,7 @@ export const adminService = {
     userId: string,
     payload: UserStatusUpdateRequest
   ): Promise<AdminUser> => {
-    return apiClient<AdminUser>(`/api/v1/admin/users/${userId}/status`, {
+    return apiClient<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(userId)}/status`, {
       method: "PATCH",
       data: payload,
     });
@@ -57,7 +57,7 @@ export const adminService = {
     userId: string
   ): Promise<{ id: string; username: string; deleted: boolean; message: string }> => {
     return apiClient<{ id: string; username: string; deleted: boolean; message: string }>(
-      `/api/v1/admin/users/${userId}`,
+      `/api/v1/admin/users/${encodeURIComponent(userId)}`,
       {
         method: "DELETE",
       }

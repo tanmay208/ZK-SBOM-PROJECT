@@ -41,6 +41,19 @@ services:
   redis:
     image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: zkp_sbom_local_redis
+    user: "999:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
@@ -57,6 +70,25 @@ services:
   # API Gateway — Nginx reverse proxy routing requests to local microservices
   api-gateway:
     image: nginx@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
     ports:
       - "127.0.0.1:8000:80"
     volumes:
@@ -86,6 +118,18 @@ services:
     build:
       context: ./backend
       dockerfile: sbom_service/Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
     volumes:
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
@@ -123,6 +167,18 @@ services:
     build:
       context: ./backend
       dockerfile: vulnerability_service/Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
     volumes:
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
@@ -161,6 +217,18 @@ services:
       context: ./backend
       dockerfile: vulnerability_service/Dockerfile
     command: ["python", "-m", "vulnerability_service.app.worker"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
     env_file:
       - .env.local_dev
     environment:
@@ -196,6 +264,18 @@ services:
     build:
       context: ./backend
       dockerfile: policy_service/Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
     volumes:
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
@@ -233,6 +313,13 @@ services:
     build:
       context: ./backend
       dockerfile: zkp_service/Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     volumes:
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
@@ -240,6 +327,7 @@ services:
       - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
+      - ./V2_CIRCUITS:/V2_CIRCUITS:ro
     env_file:
       - .env.local_dev
     environment:
@@ -255,6 +343,8 @@ services:
       - CRYPTO_PROFILE=prod
       - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
+      - V2_CIRCUITS_DIR=/V2_CIRCUITS
+      - V2_ARCHIVE_DIR=/archive/v2
     depends_on:
       redis:
         condition: service_healthy
@@ -281,13 +371,19 @@ services:
       context: ./backend
       dockerfile: zkp_service/Dockerfile
     command: ["python", "-m", "zkp_service.app.worker"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
+      - zkp_worker_tmp:/tmp
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
       - ./MASTER_SEGMENT_32/segment_mid_32:/segment_mid_32:ro
       - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./V2_CIRCUITS:/V2_CIRCUITS:ro
-      - E:/Project_Audit_Reports/Master_Prompt_65B/crs_container:/opt/bb-crs/init:ro
+      - E:/Project_Audit_Reports/MASTER PROMPTS/Master_Prompt_65B/crs_container:/opt/bb-crs/init:ro
       - C:/Users/tanma/.bb-crs:/opt/bb-crs/segment:ro
       - ./archive:/archive
       - ./archive:/archives
@@ -335,6 +431,18 @@ services:
     build:
       context: ./backend
       dockerfile: verification_service/Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
     volumes:
       - ./circuits_dev:/circuits_dev:ro
       - ./MASTER_SEGMENT_32/segment_init_32:/segment_init_32:ro
@@ -342,6 +450,9 @@ services:
       - ./MASTER_SEGMENT_32/segment_final_32:/segment_final_32:ro
       - ./archive:/archive
       - ./archive:/archives
+      - ./V2_CIRCUITS:/V2_CIRCUITS:ro
+      - E:/Project_Audit_Reports/MASTER PROMPTS/Master_Prompt_65B/crs_container:/opt/bb-crs/init:ro
+      - C:/Users/tanma/.bb-crs:/opt/bb-crs/segment:ro
     env_file:
       - .env.local_dev
     environment:
@@ -357,6 +468,11 @@ services:
       - CRYPTO_PROFILE=prod
       - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       - ZKP_QUEUE_NAME=zkp:proof_jobs
+      - V2_CIRCUITS_DIR=/V2_CIRCUITS
+      - V2_BB_BIN=/opt/bb/bb
+      - V2_INIT_CRS_DIR=/opt/bb-crs/init
+      - V2_SEGMENT_CRS_DIR=/opt/bb-crs/segment
+      - V2_ARCHIVE_DIR=/archive/v2
     depends_on:
       redis:
         condition: service_healthy
@@ -373,3 +489,6 @@ networks:
   zkp_sbom_local_net:
     external: true
     name: zkp_sbom_local_net
+
+volumes:
+  zkp_worker_tmp:

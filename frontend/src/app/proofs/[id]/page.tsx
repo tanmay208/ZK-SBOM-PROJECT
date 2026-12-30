@@ -44,6 +44,8 @@ function ProofDetail({ id }: { id: string }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [latestShare, setLatestShare] = useState<ProofShareResponse | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [recipientUserId, setRecipientUserId] = useState<string>("");
+  const [shareInputError, setShareInputError] = useState<string | null>(null);
 
   // Query shares for this proof job
   const { data: allShares } = useQuery({
@@ -53,16 +55,31 @@ function ProofDetail({ id }: { id: string }) {
 
   const jobShares = (allShares || []).filter((s) => s.proof_job_id === id);
 
+  const DEFAULT_SHARE_TTL_HOURS = 72; // 3 days (reduced from 720h / 30 days)
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   const createShareMutation = useMutation({
     mutationFn: async () => {
+      setShareInputError(null);
+      const pinned = recipientUserId.trim();
+      if (pinned && !UUID_RE.test(pinned)) {
+        throw new Error("Recipient User ID must be a valid UUID.");
+      }
       return verificationService.createShare({
         proof_job_id: id,
         recipient_role: "buyer",
-        expires_in_hours: 720,
+        ...(pinned ? { recipient_user_id: pinned } : {}),
+        expires_in_hours: DEFAULT_SHARE_TTL_HOURS,
       });
+    },
+    onError: (err) => {
+      if (!(err instanceof ApiError)) {
+        setShareInputError(err instanceof Error ? err.message : "Invalid share parameters.");
+      }
     },
     onSuccess: (share) => {
       setLatestShare(share);
+      setRecipientUserId("");
       queryClient.invalidateQueries({ queryKey: ["proof-shares", id] });
       queryClient.invalidateQueries({ queryKey: ["verification-shares"] });
     },
@@ -591,7 +608,31 @@ function ProofDetail({ id }: { id: string }) {
               </Alert>
             )}
 
-            <div className="flex items-center justify-between">
+            {shareInputError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertTitle>Invalid Share Configuration</AlertTitle>
+                <AlertDescription className="text-xs">{shareInputError}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+              <div className="flex-1 space-y-1">
+                <label htmlFor="recipient-user-id" className="text-[11px] font-medium text-muted-foreground">
+                  Optional Buyer User ID (pins share to one buyer account; default TTL: 72 hours)
+                </label>
+                <input
+                  id="recipient-user-id"
+                  type="text"
+                  value={recipientUserId}
+                  onChange={(e) => {
+                    setRecipientUserId(e.target.value);
+                    if (shareInputError) setShareInputError(null);
+                  }}
+                  placeholder="UUID (leave blank for any authorized buyer)"
+                  className="w-full h-8 px-2.5 rounded-md border border-input bg-background text-xs font-mono"
+                />
+              </div>
               <Button
                 type="button"
                 size="sm"
@@ -606,7 +647,9 @@ function ProofDetail({ id }: { id: string }) {
                 )}
                 <span>Generate Verification Reference Token</span>
               </Button>
+            </div>
 
+            <div className="flex items-center justify-end">
               <span className="text-[11px] text-muted-foreground">
                 {jobShares.length} share{jobShares.length === 1 ? "" : "s"} ({jobShares.filter(s => !s.is_revoked).length} active, {jobShares.filter(s => s.is_revoked).length} revoked)
               </span>

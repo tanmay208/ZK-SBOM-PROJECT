@@ -115,7 +115,8 @@ def _verify_live(circuit_id, proof, public_inputs, vk=None):
 
 @pytest.fixture
 def db_session(monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "test-secret-key-for-cert-signing-32b")
+    import secrets
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("JWT_SECRET", "supersecretjwtkey")
     monkeypatch.setenv("ALGORITHM", "HS256")
     monkeypatch.setenv("CRYPTO_PROFILE", "prod")
@@ -130,6 +131,7 @@ def db_session(monkeypatch):
         conn.execute(text("ATTACH DATABASE ':memory:' AS policy"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS zkp"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS verification"))
+        conn.execute(text("ATTACH DATABASE ':memory:' AS public"))
 
     Base.metadata.create_all(engine)
 
@@ -611,7 +613,7 @@ class TestExpoDemonstrationWorkflow:
         # Verify decoded JWT payload binds all required fields
         payload = pyjwt.decode(
             cert.certificate_data,
-            "test-secret-key-for-cert-signing-32b",
+            __import__("os").environ["CERTIFICATE_SECRET_KEY"],
             algorithms=["HS256"],
             issuer="antigravity-zkp-authority",
         )
@@ -1222,8 +1224,9 @@ class TestCertificateCryptographicSemantics:
         A verifier must possess the configured shared secret to validate the token.
         It is NOT a public-key asymmetric digital signature.
         """
-        secret_key = "test-secret-key-for-cert-signing-32b"
-        wrong_key = "wrong-unauthorized-secret-key-32b"
+        import os
+        secret_key = os.environ["CERTIFICATE_SECRET_KEY"]
+        wrong_key = "0" * 16 + "1" * 16
 
         job_id = str(uuid.uuid4())
         snapshot_id = str(uuid.uuid4())

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Column,
@@ -163,7 +163,11 @@ class ProofShare(Base):
         if self.is_revoked:
             return False
         if self.expires_at is not None:
-            now = datetime.now(self.expires_at.tzinfo) if self.expires_at.tzinfo else datetime.utcnow()
+            now = (
+                datetime.now(self.expires_at.tzinfo)
+                if self.expires_at.tzinfo
+                else datetime.now(timezone.utc).replace(tzinfo=None)
+            )
             if now > self.expires_at:
                 return False
         return True

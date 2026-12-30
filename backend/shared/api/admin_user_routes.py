@@ -3,7 +3,7 @@ from __future__ import annotations
 from shared.logging import audit_log
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 import threading
 from typing import List, Optional
@@ -187,7 +187,7 @@ def update_user_role(
             # Recovery path: allow promoting an active user to admin
             if normalized_role == "admin" and target_user.is_active:
                 target_user.role = normalized_role
-                target_user.updated_at = datetime.utcnow()
+                target_user.updated_at = datetime.now(timezone.utc)
                 db.commit()
                 db.refresh(target_user)
                 return target_user
@@ -219,7 +219,7 @@ def update_user_role(
         # Apply update
         old_role = target_user.role
         target_user.role = normalized_role
-        target_user.updated_at = datetime.utcnow()
+        target_user.updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(target_user)
 
@@ -296,7 +296,7 @@ def update_user_status(
             # Recovery path: allow activating a user who has role "admin"
             if payload.is_active is True and target_user.role == "admin":
                 target_user.is_active = True
-                target_user.updated_at = datetime.utcnow()
+                target_user.updated_at = datetime.now(timezone.utc)
                 db.commit()
                 db.refresh(target_user)
                 return target_user
@@ -327,7 +327,7 @@ def update_user_status(
 
         # Apply update
         target_user.is_active = payload.is_active
-        target_user.updated_at = datetime.utcnow()
+        target_user.updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(target_user)
 
@@ -407,24 +407,68 @@ def delete_user(
         target_username = target_user.username
         target_role = target_user.role
 
-        # If target is vendor, revoke any active shares for their jobs
-        try:
-            from verification_service.app.models.verification_models import ProofShare
-            from datetime import timezone
-            active_shares = (
-                db.query(ProofShare)
-                .filter(ProofShare.vendor_id == target_user.id, ProofShare.is_revoked == False)
-                .all()
-            )
-            for share in active_shares:
-                share.is_revoked = True
-                share.revoked_at = datetime.now(timezone.utc)
-        except Exception:
-            pass
+        # If target is vendor, revoke any active shares before deletion.
+        # Do not silently suppress security-critical revocation failures.
+        revoked_shares_count = 0
+        if target_role == "vendor":
+            try:
+                from verification_service.app.models.verification_models import ProofShare
+            except ImportError as exc:
+                logger.warning(
+                    "ProofShare revocation skipped during delete of user %s (%s)",
+                    user_id,
+                    type(exc).__name__,
+                )
+            else:
+                try:
+                    active_shares = (
+                        db.query(ProofShare)
+                        .filter(
+                            ProofShare.vendor_id == target_user.id,
+                            ProofShare.is_revoked == False,
+                        )
+                        .all()
+                    )
+                    revoked_at = datetime.now(timezone.utc)
+                    for share in active_shares:
+                        share.is_revoked = True
+                        share.revoked_at = revoked_at
+                        revoked_shares_count += 1
+                except Exception as exc:
+                    bind = db.get_bind() if callable(getattr(db, "get_bind", None)) else None
+                    dialect_name = bind.dialect.name if bind is not None else ""
+                    err_text = str(exc).lower()
+                    if dialect_name == "sqlite" and "no such table" in err_text:
+                        logger.warning(
+                            "ProofShare table absent on SQLite during delete of user %s (%s)",
+                            user_id,
+                            type(exc).__name__,
+                        )
+                    else:
+                        db.rollback()
+                        logger.error(
+                            "ProofShare revocation failed during delete of user %s (%s)",
+                            user_id,
+                            type(exc).__name__,
+                        )
+                        audit_log(
+                            "admin_service",
+                            "user_delete",
+                            f"Aborted delete of vendor {user_id}: ProofShare revocation failed",
+                            actor_id=str(current_admin.id),
+                            resource_type="user",
+                            resource_id=str(user_id),
+                            outcome="error",
+                            extra={"error_type": type(exc).__name__},
+                        )
+                        raise HTTPException(
+                            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail="Failed to revoke active verification shares; user deletion aborted",
+                        )
 
         # Invalidate sessions via updated_at and is_active before deletion
         target_user.is_active = False
-        target_user.updated_at = datetime.utcnow()
+        target_user.updated_at = datetime.now(timezone.utc)
         db.flush()
 
         # Delete the user row
@@ -439,6 +483,7 @@ def delete_user(
             resource_type="user",
             resource_id=str(user_id),
             outcome="success",
+            extra={"revoked_shares_count": revoked_shares_count},
         )
 
         return UserDeleteResponse(

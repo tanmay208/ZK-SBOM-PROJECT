@@ -61,7 +61,8 @@ EMPTY_SMT_ROOT = "0x063076f073adbecf1433407cf22ce2503a996a2a55f9f96aa1aa21717d5b
 
 @pytest.fixture
 def db_session(monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "test-secret-key-for-cert-signing-32b")
+    import secrets
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("JWT_SECRET", "supersecretjwtkey")
     monkeypatch.setenv("ALGORITHM", "HS256")
     monkeypatch.setenv("CRYPTO_PROFILE", "prod")
@@ -76,6 +77,7 @@ def db_session(monkeypatch):
         conn.execute(text("ATTACH DATABASE ':memory:' AS policy"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS zkp"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS verification"))
+        conn.execute(text("ATTACH DATABASE ':memory:' AS public"))
 
     Base.metadata.create_all(engine)
 
@@ -421,7 +423,7 @@ class TestEndToEndVerificationGatewayHardening:
 
         payload = pyjwt.decode(
             cert.certificate_data,
-            "test-secret-key-for-cert-signing-32b",
+            __import__("os").environ["CERTIFICATE_SECRET_KEY"],
             algorithms=["HS256"],
             issuer="antigravity-zkp-authority",
         )

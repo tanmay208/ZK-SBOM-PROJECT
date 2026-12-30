@@ -76,14 +76,14 @@ def test_ast_static_security_checker_passes_repo_and_handles_lua_eval():
 
 def test_headless_cli_passes_manifest_and_dispatch_checks():
     proc = subprocess.run(
-        [sys.executable, str(CLI_PATH), "--expected-alembic-head", "028"],
+        [sys.executable, str(CLI_PATH), "--expected-alembic-head", "030"],
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
         timeout=60,
     )
     assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
-    assert "OK alembic_head=028" in proc.stdout
+    assert "OK alembic_head=030" in proc.stdout
     assert "OK v2_manifest_digest=14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9" in proc.stdout
     assert "OK version_dispatch check_hashes=False" in proc.stdout
 
@@ -94,14 +94,14 @@ def test_headless_cli_passes_manifest_and_dispatch_checks():
 )
 def test_headless_cli_passes_with_on_disk_hashes():
     proc = subprocess.run(
-        [sys.executable, str(CLI_PATH), "--expected-alembic-head", "028", "--check-hashes"],
+        [sys.executable, str(CLI_PATH), "--expected-alembic-head", "030", "--check-hashes"],
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
         timeout=60,
     )
     assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
-    assert "OK alembic_head=028" in proc.stdout
+    assert "OK alembic_head=030" in proc.stdout
     assert "OK v2_manifest_digest=14d422691bb2b890da531bd80ffe9c6bf48a1977f381b5dc441c045fe7b67cd9" in proc.stdout
     assert "OK version_dispatch check_hashes=True" in proc.stdout
 

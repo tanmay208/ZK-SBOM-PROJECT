@@ -47,6 +47,7 @@ def db_session():
         conn.execute(text("ATTACH DATABASE ':memory:' AS policy"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS zkp"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS verification"))
+        conn.execute(text("ATTACH DATABASE ':memory:' AS public"))
 
     Base.metadata.create_all(engine)
 

@@ -6,6 +6,7 @@ Phase 3B Security & Integration Regression Suite:
 from __future__ import annotations
 
 import os
+import secrets
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -360,7 +361,7 @@ class TestGeneralAuthenticatedRateLimitingGapB:
         from shared import security as shared_security
 
         client, prefix = real_redis
-        monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-key-at-least-32-chars-long")
+        monkeypatch.setenv("JWT_SECRET_KEY", secrets.token_urlsafe(32))
         monkeypatch.setenv("REDIS_URL", REDIS_URL)
         monkeypatch.setenv("RATE_LIMIT_API_AUTH_MAX", "3")
         monkeypatch.setenv("RATE_LIMIT_API_AUTH_WINDOW", "30")

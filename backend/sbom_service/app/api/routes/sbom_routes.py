@@ -46,9 +46,19 @@ from shared.database import get_session
 from shared.auth import get_current_user, require_roles
 from shared.models.user import User
 
-from sbom_service.app.models.sbom_models import SBOMUpload
-from sbom_service.app.schemas.sbom_schemas import SBOMUploadRequest, SBOMUploadResponse
+from sbom_service.app.models.sbom_models import Component, SBOMUpload
+from sbom_service.app.repositories.sbom_repository import SBOMRepository
+from sbom_service.app.schemas.sbom_schemas import (
+    SBOMUploadRequest,
+    SBOMUploadResponse,
+    SpdxChecksumSchema,
+    SpdxMetadataResponse,
+    SpdxPackageMetadataResponse,
+    SpdxRelationshipResponse,
+    SpdxUploadRequest,
+)
 from sbom_service.app.services.sbom_intake_service import SBOMIntakeService
+from sbom_service.app.services.spdx_intake_service import SpdxIntakeService
 
 logger = logging.getLogger(__name__)
 
@@ -232,4 +242,170 @@ async def upload_sbom(
         upload,
         application_name=req_data.application_name,
         vendor=req_data.vendor,
+    )
+
+
+@router.post(
+    "/upload/spdx",
+    response_model=SBOMUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ingest a vendor SPDX 2.2 / 2.3 JSON SBOM",
+    description=(
+        "Additive SPDX 2.2 / 2.3 JSON intake endpoint preserving document, package, "
+        "relationship, checksum, license, supplier, and unsupported_fields metadata "
+        "separately from the CycloneDX upload contract. Raw content is NEVER returned."
+    ),
+)
+async def upload_spdx_sbom(
+    request: Request,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles("vendor")),
+) -> SBOMUploadResponse:
+    from shared.security import sbom_upload_rate_limiter
+    sbom_upload_rate_limiter.check(request, user_id=str(current_user.id))
+
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Request body must be valid JSON",
+            )
+        if not isinstance(body, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Request body must be a JSON object",
+            )
+        try:
+            req_data = SpdxUploadRequest(**body)
+        except ValidationError as e:
+            from fastapi.exceptions import RequestValidationError
+            raise RequestValidationError(e.errors())
+    elif "multipart/form-data" in content_type:
+        form = await request.form()
+        data = {
+            "application_name": form.get("application_name"),
+            "vendor": form.get("vendor"),
+        }
+        if "filename" in form:
+            data["filename"] = form.get("filename")
+        content_val = form.get("content")
+        if content_val is not None:
+            if hasattr(content_val, "read"):
+                try:
+                    data["content"] = (await content_val.read()).decode("utf-8")
+                except UnicodeDecodeError:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Uploaded SPDX file must be valid UTF-8 text",
+                    )
+            else:
+                data["content"] = content_val
+        try:
+            req_data = SpdxUploadRequest(**data)
+        except ValidationError as e:
+            from fastapi.exceptions import RequestValidationError
+            raise RequestValidationError(e.errors())
+    else:
+        raise HTTPException(status_code=415, detail="Unsupported media type")
+
+    service = SpdxIntakeService(session)
+    upload, doc_meta = service.ingest_spdx(
+        application_name=req_data.application_name,
+        vendor=req_data.vendor,
+        filename=req_data.filename,
+        content=req_data.content,
+        user_id=current_user.id,
+    )
+    from shared.logging import audit_log
+    audit_log(
+        "sbom_service",
+        "spdx_sbom_uploaded",
+        f"Ingested SPDX SBOM upload {upload.id}",
+        actor_id=str(current_user.id),
+        tenant_id=str(current_user.id),
+        resource_type="sbom_upload",
+        resource_id=str(upload.id),
+        outcome="success",
+        extra={
+            "filename": req_data.filename,
+            "format": "SPDX",
+            "spdx_version": doc_meta.spdx_version,
+            "source_document_sha256": doc_meta.source_document_sha256,
+        },
+    )
+    return SBOMUploadResponse.from_model(
+        upload,
+        application_name=req_data.application_name,
+        vendor=req_data.vendor,
+    )
+
+
+@router.get(
+    "/{upload_id}/spdx",
+    response_model=SpdxMetadataResponse,
+    summary="Retrieve persisted SPDX metadata for an upload",
+)
+def get_spdx_metadata(
+    upload_id: UUID,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> SpdxMetadataResponse:
+    is_admin = current_user.role == "admin"
+    query = session.query(SBOMUpload)
+    if not is_admin:
+        query = query.filter(SBOMUpload.user_id == current_user.id)
+    upload = query.filter(SBOMUpload.id == upload_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="SBOM not found")
+
+    repo = SBOMRepository(session)
+    bundle = repo.get_spdx_metadata(upload.id)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail="SPDX metadata not found for this upload")
+
+    doc_meta, pkg_rows, rel_rows = bundle
+    comp_map = {
+        c.id: c
+        for c in session.query(Component).filter(Component.sbom_upload_id == upload.id).all()
+    }
+    packages = []
+    for p in pkg_rows:
+        comp = comp_map.get(p.component_id)
+        packages.append(
+            SpdxPackageMetadataResponse(
+                component_id=p.component_id,
+                spdx_id=p.spdx_id,
+                name=comp.name if comp else None,
+                version=comp.version if comp else None,
+                purl=comp.purl if comp else None,
+                purpose=p.purpose,
+                supplier=p.supplier,
+                license_concluded=p.license_concluded,
+                license_declared=p.license_declared,
+                checksums=[SpdxChecksumSchema(**c) for c in (p.checksums or [])],
+            )
+        )
+    relationships = [
+        SpdxRelationshipResponse(
+            position=r.position,
+            spdx_element_id=r.spdx_element_id,
+            relationship_type=r.relationship_type,
+            related_spdx_element=r.related_spdx_element,
+        )
+        for r in rel_rows
+    ]
+    return SpdxMetadataResponse(
+        upload_id=doc_meta.sbom_upload_id,
+        spdx_version=doc_meta.spdx_version,
+        document_spdx_id=doc_meta.document_spdx_id,
+        document_name=doc_meta.document_name,
+        document_namespace=doc_meta.document_namespace,
+        source_document_sha256=doc_meta.source_document_sha256,
+        unsupported_fields=list(doc_meta.unsupported_fields or []),
+        packages=packages,
+        relationships=relationships,
+        created_at=doc_meta.created_at,
     )

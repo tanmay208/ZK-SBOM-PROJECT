@@ -55,7 +55,7 @@ def test_production_verifier_does_not_use_bb_verify_cli():
 
 def _session_for_crypto():
     session = MagicMock()
-    job = MagicMock(id=uuid4())
+    job = MagicMock(id=uuid4(), protocol_version=None)
     chunks = [
         MagicMock(
             id=uuid4(),
@@ -202,7 +202,7 @@ def test_archive_integrity_failure():
     verifier = NoirVerifier()
 
     session = MagicMock()
-    job = MagicMock(id=uuid4(), proof_archive_hash="expected_hash")
+    job = MagicMock(id=uuid4(), proof_archive_hash="expected_hash", protocol_version=None)
     session.query.return_value.filter.return_value.first.return_value = job
 
     chunks = [MagicMock() for _ in range(32)]

@@ -117,7 +117,7 @@ class MockVerifier:
 
 
 def test_verified_test_double(mock_session, monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "test_certificate_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_v")
     user_id = uuid4()
     from zkp_service.app.models.zkp_models import ProofJob
     job = ProofJob(id=UUID("00000000-0000-4000-8000-000000000001"), user_id=user_id)
@@ -410,7 +410,7 @@ def test_service_revoke_certificate_governance_and_roles(mock_audit, mock_sessio
 
 def test_idempotent_re_evaluation(mock_session, mock_validate_authoritative, monkeypatch):
     """API-001 Regression: record_mismatch is re-evaluated."""
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "test_certificate_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_v")
     user_id = uuid4()
     from verification_service.app.models.verification_models import VerificationRequest
     mock_req = VerificationRequest(id=uuid4(), result="record_mismatch", sbom_root="0x" + "1"*64, vulnerability_db_root="0x" + "2"*64, policy_hash="0x" + "3"*64)

@@ -8,6 +8,7 @@ isolation to avoid connection pool lock retention.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from datetime import datetime, timezone
@@ -35,6 +36,25 @@ def job_lock_key(job_id: UUID) -> int:
     val = job_id.int
     # XOR upper 64 bits and lower 64 bits so all 128 bits contribute
     key64 = ((val >> 64) ^ (val & 0xFFFFFFFFFFFFFFFF)) & 0xFFFFFFFFFFFFFFFF
+    if key64 >= (1 << 63):
+        key64 -= (1 << 64)
+    return key64
+
+
+def chunk_lock_key(job_id: UUID, chunk_index: int) -> int:
+    """
+    Derive a deterministic, domain-separated signed 64-bit advisory lock key
+    for a single V2 chunk (``job_id``, ``chunk_index``).
+
+    Lock ordering invariant (deadlock avoidance):
+      1. Acquire job-level lock (if required) BEFORE any chunk lock.
+      2. When acquiring multiple chunk locks, acquire strictly in ascending ``chunk_index`` order.
+      3. Proving workers normally hold at most ONE chunk lock at a time.
+    """
+    if isinstance(chunk_index, bool) or not isinstance(chunk_index, int) or chunk_index < 0 or chunk_index >= 128:
+        raise ValueError(f"chunk_index out of bounds [0, 127]: {chunk_index!r}")
+    digest = hashlib.sha256(f"zksbom:v2-chunk:{job_id}:{chunk_index}".encode("utf-8")).digest()
+    key64 = int.from_bytes(digest[:8], "big", signed=False)
     if key64 >= (1 << 63):
         key64 -= (1 << 64)
     return key64
@@ -167,6 +187,63 @@ class JobLockManager:
                         pass
                     return False
                 # Lock could not be acquired -> live worker currently holds it.
+                return True
+        else:
+            with _mock_lock:
+                return key in _mock_held_locks
+
+    def acquire_chunk_lock(self, job_id: UUID, chunk_index: int) -> WorkerJobLock:
+        """
+        Acquire an exclusive advisory lock for a single V2 chunk.
+        Does NOT block other independent chunks of the same ProofJob.
+        """
+        key = chunk_lock_key(job_id, chunk_index)
+        if self._is_postgresql:
+            conn = self._engine.connect()
+            try:
+                acquired = conn.execute(
+                    text("SELECT pg_try_advisory_lock(:k)"),
+                    {"k": key},
+                ).scalar()
+                if not acquired:
+                    conn.close()
+                    raise RuntimeError(
+                        f"Failed to acquire advisory lock for job {job_id} chunk {chunk_index}: already held"
+                    )
+                return WorkerJobLock(job_id, conn, key, is_postgresql=True)
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                raise
+        else:
+            with _mock_lock:
+                if key in _mock_held_locks:
+                    raise RuntimeError(
+                        f"Failed to acquire lock for job {job_id} chunk {chunk_index}: already held"
+                    )
+                _mock_held_locks.add(key)
+            return WorkerJobLock(job_id, None, key, is_postgresql=False)
+
+    def is_chunk_active(self, job_id: UUID, chunk_index: int) -> bool:
+        """Probe whether a live worker currently holds the advisory lock for one V2 chunk."""
+        key = chunk_lock_key(job_id, chunk_index)
+        if self._is_postgresql:
+            with self._engine.connect() as probe_conn:
+                acquired = probe_conn.execute(
+                    text("SELECT pg_try_advisory_lock(:k)"),
+                    {"k": key},
+                ).scalar()
+                if acquired:
+                    try:
+                        probe_conn.execute(
+                            text("SELECT pg_advisory_unlock(:k)"),
+                            {"k": key},
+                        )
+                    except Exception:
+                        pass
+                    return False
                 return True
         else:
             with _mock_lock:
