@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Suspense, useState, useMemo, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useState, useMemo, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { proofService } from "@/api/services/proofService";
 import { verificationService } from "@/api/services/verificationService";
@@ -25,14 +25,11 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  Copy,
   ExternalLink,
   FileBadge,
-  Info,
   KeyRound,
   Loader2,
   Lock,
-  RotateCw,
   SearchX,
   ServerOff,
   Share2,
@@ -135,6 +132,7 @@ export function getVerificationOutcomeConfig(result: string | null | undefined):
 
 function VerificationForm() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
 
@@ -142,37 +140,72 @@ function VerificationForm() {
   const isVendor = user?.role === "vendor";
   const isAdmin = user?.role === "admin";
 
-  // URL Query Parameters
+  // Capture URL query parameters once; strip sensitive share token immediately from URL bar
   const requestedProofId = searchParams.get("proofId") || "";
-  const requestedToken = searchParams.get("token") || "";
+  const urlTokenParam = searchParams.get("token") || "";
+  const consumedUrlTokenRef = useRef<string | null>(null);
 
   // Component state
   const [selectedProofId, setSelectedProofId] = useState<string | null>(requestedProofId || null);
-  const [selectedShareToken, setSelectedShareToken] = useState<string>(requestedToken);
-  const [manualTokenInput, setManualTokenInput] = useState<string>(requestedToken);
+  const [selectedShareToken, setSelectedShareToken] = useState<string>("");
+  const [manualTokenInput, setManualTokenInput] = useState<string>("");
   const [manualShare, setManualShare] = useState<ProofShareResponse | null>(null);
   const [manualTokenError, setManualTokenError] = useState<string | null>(null);
-  const [isLookingUpToken, setIsLookingUpToken] = useState<boolean>(Boolean(requestedToken && isBuyer));
+  const [isLookingUpToken, setIsLookingUpToken] = useState<boolean>(false);
 
   const [verificationResult, setVerificationResult] = useState<VerificationResponse | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const copyToClipboard = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 2000);
-    } catch {
-      // Clipboard fallback
+  // Strip ?token= from the browser address bar immediately while preserving proofId,
+  // then look up the share via POST body (never via GET URL path).
+  useEffect(() => {
+    if (!urlTokenParam) return;
+    if (consumedUrlTokenRef.current === urlTokenParam) return;
+    consumedUrlTokenRef.current = urlTokenParam;
+
+    const candidate = urlTokenParam.trim();
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete("token");
+    const qs = nextParams.toString();
+    router.replace(qs ? `/verify?${qs}` : "/verify", { scroll: false });
+
+    if (manualShare || !isBuyer) return;
+    let ignore = false;
+    const looksValid = /^vref_[0-9a-fA-F]{40}$/.test(candidate) || /^[0-9a-fA-F-]{36}$/.test(candidate);
+    if (!looksValid) {
+      queueMicrotask(() => {
+        if (!ignore) setManualTokenError("Invalid verification reference token format.");
+      });
+      return () => { ignore = true; };
     }
-  };
+    queueMicrotask(() => {
+      if (!ignore) setIsLookingUpToken(true);
+    });
+    verificationService
+      .lookupShare(candidate)
+      .then((s) => {
+        if (!ignore) {
+          setManualShare(s);
+          setSelectedShareToken(s.share_token);
+        }
+      })
+      .catch((err) => {
+        if (!ignore) {
+          setManualTokenError(err instanceof ApiError ? err.message : "Invalid or expired share token.");
+        }
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLookingUpToken(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [urlTokenParam, searchParams, router, manualShare, isBuyer]);
 
   // Query authorized completed proof jobs (for vendor / admin)
   const {
     data: proofs,
-    isLoading: isLoadingProofs,
-    isError: proofsError,
-    refetch: refetchProofs,
   } = useQuery({
     queryKey: ["proofs"],
     queryFn: () => proofService.list(),
@@ -186,9 +219,6 @@ function VerificationForm() {
   // Query authorized verification shares (for buyer / admin)
   const {
     data: shares,
-    isLoading: isLoadingShares,
-    isError: sharesError,
-    refetch: refetchShares,
   } = useQuery({
     queryKey: ["verification-shares"],
     queryFn: () => verificationService.listShares(),
@@ -198,34 +228,6 @@ function VerificationForm() {
   const activeShares = useMemo(() => {
     return shares?.filter((s) => s.is_active && !s.is_revoked) || [];
   }, [shares]);
-
-  // Lookup token if requested via URL
-  useEffect(() => {
-    let ignore = false;
-    if (requestedToken && !manualShare && isBuyer) {
-      verificationService
-        .getShare(requestedToken)
-        .then((s) => {
-          if (!ignore) {
-            setManualShare(s);
-            setSelectedShareToken(s.share_token);
-          }
-        })
-        .catch((err) => {
-          if (!ignore) {
-            setManualTokenError(err instanceof ApiError ? err.message : "Invalid or expired share token.");
-          }
-        })
-        .finally(() => {
-          if (!ignore) {
-            setIsLookingUpToken(false);
-          }
-        });
-    }
-    return () => {
-      ignore = true;
-    };
-  }, [requestedToken, manualShare, isBuyer]);
 
   // Determine current active target proof or share
   const activeProof = useMemo(() => {
@@ -278,7 +280,7 @@ function VerificationForm() {
     setManualTokenError(null);
     setIsLookingUpToken(true);
     try {
-      const share = await verificationService.getShare(manualTokenInput.trim());
+      const share = await verificationService.lookupShare(manualTokenInput.trim());
       setManualShare(share);
       setSelectedShareToken(share.share_token);
       setSelectedProofId(null);

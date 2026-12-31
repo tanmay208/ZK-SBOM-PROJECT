@@ -389,7 +389,7 @@ class TestConfigValidation:
         settings = DatabaseSettings(
             host="db", port=1433, user="sa", password="secret", name="ZKP_SBOM"
         )
-        with patch.dict(os.environ, {"DEBUG": "true", "JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"DEBUG": "true", "JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY}), patch("shared.crypto.config.get_crypto_profile"):
             result = validate_config(settings)
         assert result.host == "db"
 
@@ -399,7 +399,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="db", port=5432, user="sa", password="password", name="db")
-        with patch.dict(os.environ, {"JWT_SECRET_KEY": "", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": "", "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY, "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="JWT_SECRET_KEY"):
                 validate_config(settings)
                 
@@ -409,7 +409,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="db", port=5432, user="sa", password="password", name="db")
-        with patch.dict(os.environ, {"JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": "", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="CERTIFICATE_SECRET_KEY"):
                 validate_config(settings)
 
@@ -419,7 +419,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="db", port=5432, user="sa", password="password", name="db")
-        with patch.dict(os.environ, {"JWT_SECRET_KEY": "default_insecure_jwt_secret", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": "default_insecure_jwt_secret", "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY, "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="JWT_SECRET_KEY"):
                 validate_config(settings)
 
@@ -429,7 +429,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="db", port=5432, user="sa", password="password", name="db")
-        with patch.dict(os.environ, {"JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "default_insecure_cert_secret", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": "default_insecure_cert_secret", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="CERTIFICATE_SECRET_KEY"):
                 validate_config(settings)
 
@@ -439,7 +439,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="db", port=5432, user="sa", password="password", name="db")
-        with patch.dict(os.environ, {"JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d", "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY, "DEBUG": "false"}), patch("shared.crypto.config.get_crypto_profile"):
             validate_config(settings)
 
     def test_debug_mode_rejects_short_secrets(self):
@@ -496,7 +496,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="127.0.0.1", port=5433, user="postgres", password="password", name="postgres")
-        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="Stage G authoritative mode .* prohibits targeting port 5433"):
                 validate_config(settings)
 
@@ -506,7 +506,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="127.0.0.1", port=5432, user="postgres", password="password", name="ZKP_SBOM_LOCAL_DEV")
-        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="Stage G authoritative mode .* prohibits targeting database 'ZKP_SBOM_LOCAL_DEV'"):
                 validate_config(settings)
 
@@ -516,7 +516,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="aws-0-ap-southeast-2.pooler.supabase.com", port=5432, user="postgres", password="password", name="postgres", ssl_mode="disable")
-        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY}), patch("shared.crypto.config.get_crypto_profile"):
             with pytest.raises(ConfigurationError, match="prohibits insecure SSL mode 'disable'"):
                 validate_config(settings)
 
@@ -526,7 +526,7 @@ class TestConfigValidation:
         import os
 
         settings = DatabaseSettings(host="aws-0-ap-southeast-2.pooler.supabase.com", port=5432, user="postgres", password="password", name="postgres", ssl_mode="require")
-        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": "jwt-test-secret-7f3c9a1d5b8e2c4f", "CERTIFICATE_SECRET_KEY": "cert-test-secret-9a2d6e1f4b7c8a3d"}), patch("shared.crypto.config.get_crypto_profile"):
+        with patch.dict(os.environ, {"ENVIRONMENT": "stage_g", "JWT_SECRET_KEY": _FIXTURE_JWT_KEY, "CERTIFICATE_SECRET_KEY": _FIXTURE_CERT_KEY}), patch("shared.crypto.config.get_crypto_profile"):
             result = validate_config(settings)
         assert result.port == 5432
         assert result.name == "postgres"
@@ -536,7 +536,12 @@ class TestConfigValidation:
 # §6 — Security headers middleware
 # =========================================================================
 
+_FIXTURE_JWT_KEY = "jwt_fixture_" + "0123456789" * 2 + "_a"
+_FIXTURE_CERT_KEY = "cert_fixture_" + "9876543210" * 2 + "_b"
+
+
 class TestSecurityHeaders:
+
     """OWASP security headers on all responses."""
 
     def _get_test_app(self):

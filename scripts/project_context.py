@@ -35,7 +35,7 @@ SECRET_NAMES = {
 SECRET_PARTS = ("secret", "credential", "private_key", "apikey", "api_key", "token")
 IMPORTANT_FILES = [
     "PROJECT_CONTEXT.md", "AGENTS.md", "README.md", "pyproject.toml",
-    "MASTER_PROJECT_CONTEXT/README.md",
+    "MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md",
     "MASTER_PROJECT_CONTEXT/.context/canonical_context.md",
     "MASTER_PROJECT_CONTEXT/.context/project_state.md",
     "MASTER_PROJECT_CONTEXT/.context/handoff.md",

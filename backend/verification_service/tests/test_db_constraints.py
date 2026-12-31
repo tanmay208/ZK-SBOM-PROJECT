@@ -37,6 +37,7 @@ def memory_db_session():
         conn.execute(text("ATTACH DATABASE ':memory:' AS policy"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS zkp"))
         conn.execute(text("ATTACH DATABASE ':memory:' AS verification"))
+        conn.execute(text("ATTACH DATABASE ':memory:' AS public"))
     
     # SQLite enforces CHECK constraints if we just let it create tables.
     Base.metadata.create_all(engine)
@@ -47,18 +48,36 @@ def memory_db_session():
     session.close()
 
 def test_chunk_index_bounds(memory_db_session):
+    """Verify ChunkProofSet.chunk_index CHECK constraint matches Migration 027 (0 <= chunk_index < 128)."""
     job = ProofJob(sbom_upload_id=uuid.UUID("11111111-1111-1111-1111-111111111111"), snapshot_id=uuid.UUID("11111111-1111-1111-1111-111111111111"), policy_id=uuid.UUID("11111111-1111-1111-1111-111111111111"))
     memory_db_session.add(job)
     memory_db_session.commit()
-    
-    # Valid chunk
-    chunk_valid = ChunkProofSet(proof_job_id=job.id, chunk_index=0, total_chunks=32, component_start=0, component_count=32)
-    memory_db_session.add(chunk_valid)
+
+    # Lower valid boundary (0)
+    chunk_low = ChunkProofSet(proof_job_id=job.id, chunk_index=0, total_chunks=128, component_start=0, component_count=32)
+    memory_db_session.add(chunk_low)
     memory_db_session.commit()
-    
-    # Invalid chunk index (>= 32)
-    chunk_invalid = ChunkProofSet(proof_job_id=job.id, chunk_index=32, total_chunks=32, component_start=32*32, component_count=32)
-    memory_db_session.add(chunk_invalid)
+
+    # Formerly invalid index 32 is now valid per Migration 027 (< 128)
+    chunk_mid = ChunkProofSet(proof_job_id=job.id, chunk_index=32, total_chunks=128, component_start=32*32, component_count=32)
+    memory_db_session.add(chunk_mid)
+    memory_db_session.commit()
+
+    # Upper valid boundary (127)
+    chunk_high = ChunkProofSet(proof_job_id=job.id, chunk_index=127, total_chunks=128, component_start=127*32, component_count=32)
+    memory_db_session.add(chunk_high)
+    memory_db_session.commit()
+
+    # First invalid upper boundary (128)
+    chunk_invalid_high = ChunkProofSet(proof_job_id=job.id, chunk_index=128, total_chunks=128, component_start=128*32, component_count=32)
+    memory_db_session.add(chunk_invalid_high)
+    with pytest.raises(IntegrityError):
+        memory_db_session.commit()
+    memory_db_session.rollback()
+
+    # Negative value (-1)
+    chunk_invalid_neg = ChunkProofSet(proof_job_id=job.id, chunk_index=-1, total_chunks=128, component_start=0, component_count=32)
+    memory_db_session.add(chunk_invalid_neg)
     with pytest.raises(IntegrityError):
         memory_db_session.commit()
     memory_db_session.rollback()

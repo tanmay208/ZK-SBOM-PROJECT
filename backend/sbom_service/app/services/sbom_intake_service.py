@@ -19,6 +19,7 @@ DEVELOPMENT_RULES.md §19:
 from __future__ import annotations
 
 import logging
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -30,7 +31,14 @@ from sbom_service.app.services.commitment_service import SBOMCommitmentService
 
 logger = logging.getLogger(__name__)
 
-# Accepted SBOM formats at this stage (ARCHITECTURE.md §2 SBOM)
+# Accepted SBOM upload formats for POST /api/v1/sbom/upload.
+# Contract note (MFAP-01-002): the HTTP upload API, Pydantic schema
+# (SBOMUploadRequest), SBOMParser, SBOMValidator, and frontend upload page
+# intentionally accept CycloneDX JSON only. Phase 5 WS5's standalone SPDX 2.2/2.3
+# parser/normalizer lives in ``sbom_service.app.services.spdx_parser`` and is
+# NOT yet wired into the upload/commitment persistence pipeline because SPDX
+# document-level metadata (SPDXID, checksums, licenses, relationships, and
+# unsupported_fields) requires an approved API contract and schema decision.
 _ACCEPTED_FORMATS: frozenset[str] = frozenset({"CycloneDX"})
 
 

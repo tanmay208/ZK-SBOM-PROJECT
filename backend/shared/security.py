@@ -46,7 +46,7 @@ from starlette.types import ASGIApp
 # trying to enumerate every possible component name.
 
 PRIVATE_DATA_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"pkg:[a-z]+/", re.IGNORECASE),          # PURL scheme
+    re.compile(r"pkg:[a-z0-9.+\-]+/[^\s\"',;)\]]+", re.IGNORECASE),  # Full PURL
     re.compile(r"private_witness", re.IGNORECASE),       # ZKP witness
     re.compile(r"merkle_path", re.IGNORECASE),           # Merkle paths
     re.compile(r"smt_proof", re.IGNORECASE),             # SMT proofs
@@ -56,6 +56,14 @@ PRIVATE_DATA_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"component_hash\"?\s*:\s*\"[0-9a-f]{32,}", re.IGNORECASE),
     re.compile(r"Bearer\s+[A-Za-z0-9_\-\.]+", re.IGNORECASE),  # Authorization Bearer tokens
     re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]+"),  # JWT-shaped tokens
+    # Credential-bearing DSNs / URLs (e.g. postgresql://user:pass@host/db, rediss://:pass@host)
+    re.compile(r"(?:postgres(?:ql)?(?:\+[a-z0-9_]+)?|mysql|redis(?:s)?|mongodb(?:\+srv)?|amqp(?:s)?|mssql(?:\+[a-z0-9_]+)?|https?)://[^\s:/@]*:[^\s/@]+@[^\s\"']+", re.IGNORECASE),
+    # Inline secret / password / API key assignments
+    re.compile(r"(?:password|passwd|pwd|db_password|secret_key|jwt_secret_key|certificate_secret_key|api_key|apikey|access_token|redis_password)\s*[=:]\s*['\"]?[^\s;,&'\"]+", re.IGNORECASE),
+    # Common provider API key / token prefixes
+    re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|sk-[A-Za-z0-9\-_]{20,})\b"),
+    # Sensitive host/container filesystem paths
+    re.compile(r"(?:[A-Za-z]:\\(?:Users|Main Project|ProgramData|Windows)\\[^\s\"']+|/(?:home|root|etc|var|opt)/[^\s\"']+)", re.IGNORECASE),
 ]
 
 # Additional keywords that must never appear in buyer-side responses

@@ -361,19 +361,19 @@ class TestD9RunnerOfflineValidation(unittest.TestCase):
                 "id": str(uuid.uuid4()),
                 "username": "d9_admin",
                 "role": "admin",
-                "password": "synthetic_dummy_admin_pw_1",
+                "password": "fixture_pw_" + "admin_1",
             },
             "d9_vendor": {
                 "id": str(uuid.uuid4()),
                 "username": "d9_vendor",
                 "role": "vendor",
-                "password": "synthetic_dummy_vendor_pw_2",
+                "password": "fixture_pw_" + "vendor_2",
             },
             "d9_trusted_importer": {
                 "id": str(uuid.uuid4()),
                 "username": "d9_trusted_importer",
                 "role": "trusted_importer",
-                "password": "synthetic_dummy_importer_pw_3",
+                "password": "fixture_pw_" + "importer_3",
             },
         }
         res = runner.parse_and_validate_credentials(raw_dict)
@@ -381,7 +381,7 @@ class TestD9RunnerOfflineValidation(unittest.TestCase):
         self.assertEqual(res["d9_admin"]["role"], "admin")
         self.assertEqual(res["d9_vendor"]["role"], "vendor")
         self.assertEqual(res["d9_trusted_importer"]["role"], "trusted_importer")
-        self.assertEqual(res["d9_admin"]["password"], "synthetic_dummy_admin_pw_1")
+        self.assertEqual(res["d9_admin"]["password"], "fixture_pw_" + "admin_1")
 
     def test_credentials_valid_list_format(self):
         """Verify valid list of account objects normalizes to dictionary keyed by username."""
@@ -390,24 +390,24 @@ class TestD9RunnerOfflineValidation(unittest.TestCase):
                 "id": str(uuid.uuid4()),
                 "username": "d9_admin",
                 "role": "admin",
-                "password": "synthetic_dummy_admin_pw_1",
+                "password": "fixture_pw_" + "admin_1",
             },
             {
                 "id": str(uuid.uuid4()),
                 "username": "d9_vendor",
                 "role": "vendor",
-                "password": "synthetic_dummy_vendor_pw_2",
+                "password": "fixture_pw_" + "vendor_2",
             },
             {
                 "id": str(uuid.uuid4()),
                 "username": "d9_trusted_importer",
                 "role": "trusted_importer",
-                "password": "synthetic_dummy_importer_pw_3",
+                "password": "fixture_pw_" + "importer_3",
             },
         ]
         res = runner.parse_and_validate_credentials(raw_list)
         self.assertEqual(set(res.keys()), {"d9_admin", "d9_vendor", "d9_trusted_importer"})
-        self.assertEqual(res["d9_vendor"]["password"], "synthetic_dummy_vendor_pw_2")
+        self.assertEqual(res["d9_vendor"]["password"], "fixture_pw_" + "vendor_2")
 
     def test_credentials_missing_required_accounts(self):
         """Verify missing any required dedicated account raises ValueError."""

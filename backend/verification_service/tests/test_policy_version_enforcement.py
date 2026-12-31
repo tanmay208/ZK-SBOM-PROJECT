@@ -38,7 +38,8 @@ from verification_service.app.main import app
 
 @pytest.fixture
 def test_env_secrets(monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "test-secret-key-for-cert-signing-32b")
+    import secrets
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("JWT_SECRET", "supersecretjwtkey")
     monkeypatch.setenv("ALGORITHM", "HS256")
     monkeypatch.setenv("CRYPTO_PROFILE", "prod")
@@ -110,7 +111,7 @@ class TestPolicyVersionSecuritySeparation:
         }
         valid_jwt = pyjwt.encode(
             payload,
-            "test-secret-key-for-cert-signing-32b",
+            __import__("os").environ["CERTIFICATE_SECRET_KEY"],
             algorithm="HS256",
             headers={"kid": "legacy"}
         )
@@ -443,7 +444,7 @@ class TestPolicyVersionSecuritySeparation:
         }
         valid_jwt = pyjwt.encode(
             payload,
-            "test-secret-key-for-cert-signing-32b",
+            __import__("os").environ["CERTIFICATE_SECRET_KEY"],
             algorithm="HS256",
             headers={"kid": "legacy"}
         )

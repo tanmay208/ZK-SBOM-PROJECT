@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
 # Install dependencies for Nargo and Barretenberg
 RUN apt-get update && apt-get install -y curl tar gzip jq bash libstdc++6 git libc++1 libc++abi1 && \

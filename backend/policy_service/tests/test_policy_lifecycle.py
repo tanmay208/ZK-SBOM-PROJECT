@@ -425,7 +425,7 @@ def test_rejected_job_leaves_no_partial_job_or_prover_run(zkp_client, sqlite_ses
     sqlite_session.add_all([sbom, snap])
     sqlite_session.commit()
 
-    with patch("zkp_service.app.api.routes.zkp_routes.ProverService") as mock_prover:
+    with patch("zkp_service.app.api.routes.zkp_routes.get_job_queue") as mock_get_queue:
         response = zkp_client.post(
             "/api/v1/zkp/generate",
             json={
@@ -437,7 +437,7 @@ def test_rejected_job_leaves_no_partial_job_or_prover_run(zkp_client, sqlite_ses
         assert response.status_code == 400
         assert response.json()["error"] == "Policy is not active"
         assert response.json()["code"] == "BAD_REQUEST"
-        mock_prover.assert_not_called()
+        mock_get_queue.assert_not_called()
 
     # Zero proof jobs persisted
     jobs_count = sqlite_session.query(ProofJob).count()

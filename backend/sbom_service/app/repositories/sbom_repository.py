@@ -28,7 +28,13 @@ import uuid
 from sqlalchemy.orm import Session
 
 from shared.exceptions import ConflictError, ValidationError
-from sbom_service.app.models.sbom_models import Application, SBOMUpload
+from sbom_service.app.models.sbom_models import (
+    Application,
+    SBOMUpload,
+    SpdxDocumentMetadata,
+    SpdxPackageMetadata,
+    SpdxRelationship,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -296,3 +302,49 @@ class SBOMRepository:
             .filter(SBOMUpload.id == upload_id)
             .first()
         )
+
+    # ------------------------------------------------------------------
+    # SPDX Metadata (Migration 029)
+    # ------------------------------------------------------------------
+
+    def create_spdx_metadata(
+        self,
+        *,
+        doc_meta: SpdxDocumentMetadata,
+        package_meta_rows: list[SpdxPackageMetadata],
+        relationship_rows: list[SpdxRelationship],
+    ) -> SpdxDocumentMetadata:
+        """Persist document, package, and relationship SPDX metadata within caller transaction."""
+        self._session.add(doc_meta)
+        for row in package_meta_rows:
+            self._session.add(row)
+        for row in relationship_rows:
+            self._session.add(row)
+        self._session.flush()
+        return doc_meta
+
+    def get_spdx_metadata(
+        self,
+        upload_id: uuid.UUID,
+    ) -> tuple[SpdxDocumentMetadata, list[SpdxPackageMetadata], list[SpdxRelationship]] | None:
+        """Return persisted SPDX metadata bundle for an upload, or None if absent."""
+        doc_meta = (
+            self._session.query(SpdxDocumentMetadata)
+            .filter(SpdxDocumentMetadata.sbom_upload_id == upload_id)
+            .first()
+        )
+        if doc_meta is None:
+            return None
+        pkg_rows = (
+            self._session.query(SpdxPackageMetadata)
+            .filter(SpdxPackageMetadata.sbom_upload_id == upload_id)
+            .order_by(SpdxPackageMetadata.spdx_id.asc())
+            .all()
+        )
+        rel_rows = (
+            self._session.query(SpdxRelationship)
+            .filter(SpdxRelationship.sbom_upload_id == upload_id)
+            .order_by(SpdxRelationship.position.asc())
+            .all()
+        )
+        return doc_meta, pkg_rows, rel_rows

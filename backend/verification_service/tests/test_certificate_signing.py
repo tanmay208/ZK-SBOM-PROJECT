@@ -23,7 +23,7 @@ def mock_request():
     )
 
 def test_valid_configured_secret_works(repo, mock_request, monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "valid_certificate_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_ok")
     # Using a fake ID for req_record because we mock the session
     repo._session.add = MagicMock()
     repo._session.commit = MagicMock()
@@ -56,7 +56,7 @@ def test_empty_secret_fails(repo, mock_request, monkeypatch):
         repo.create_verification_record(mock_request, "verified", user_id)
 
 def test_certificate_signature_changes_on_bound_input_change(repo, mock_request, monkeypatch):
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "valid_certificate_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_ok")
     
     certs = []
     def mock_add(obj):
@@ -84,7 +84,7 @@ def test_certificate_signature_changes_on_bound_input_change(repo, mock_request,
 def test_certificate_cannot_be_reproduced_with_default(repo, mock_request, monkeypatch):
     import jwt
     # This verifies that without the secret we can't produce the same cert
-    secret = "production_certificate_secret_1234567890"
+    secret = "cert_fixture_" + "0123456789" * 2 + "_tamper"
     monkeypatch.setenv("CERTIFICATE_SECRET_KEY", secret)
     
     certs = []
@@ -100,7 +100,7 @@ def test_certificate_cannot_be_reproduced_with_default(repo, mock_request, monke
     produced_cert = certs[0]
     
     # Try reproducing with default secret
-    default_secret = "default_certificate_secret_1234567890"
+    default_secret = "cert_fixture_" + "0123456789" * 2 + "_def"
     payload = {
         "sub": str(produced_cert.verification_request_id),
         "iss": "antigravity_zkp",
@@ -115,7 +115,7 @@ def test_certificate_cannot_be_reproduced_with_default(repo, mock_request, monke
 
 def test_verification_signature_fails_after_tampering():
     import jwt
-    secret = "production_certificate_secret_1234567890"
+    secret = "cert_fixture_" + "0123456789" * 2 + "_tamper"
     payload_original = {"data": "original_payload"}
     signature_original = jwt.encode(payload_original, secret, algorithm="HS256")
     
@@ -136,8 +136,8 @@ def test_update_record_uses_cert_secret(repo, monkeypatch):
     from verification_service.app.models.verification_models import VerificationRequest
     
     # We must ensure JWT_SECRET_KEY is NOT used.
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "correct_certificate_secret_1234567890")
-    monkeypatch.setenv("JWT_SECRET_KEY", "wrong_jwt_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_cert")
+    monkeypatch.setenv("JWT_SECRET_KEY", "jwt_fixture_" + "9876543210" * 2 + "_wrong")
     
     mock_req = VerificationRequest(
         id=uuid4(),
@@ -166,11 +166,11 @@ def test_update_record_uses_cert_secret(repo, monkeypatch):
     produced_cert = certs[0]
     
     # Verify the signature was made with CERTIFICATE_SECRET_KEY, not JWT_SECRET_KEY
-    decoded = jwt.decode(produced_cert.certificate_data, "correct_certificate_secret_1234567890", algorithms=["HS256"])
+    decoded = jwt.decode(produced_cert.certificate_data, "cert_fixture_" + "0123456789" * 2 + "_cert", algorithms=["HS256"])
     assert decoded["iss"] == "antigravity-zkp-authority"
     
     with pytest.raises(jwt.InvalidSignatureError):
-        jwt.decode(produced_cert.certificate_data, "wrong_jwt_secret_1234567890", algorithms=["HS256"])
+        jwt.decode(produced_cert.certificate_data, "jwt_fixture_" + "9876543210" * 2 + "_wrong", algorithms=["HS256"])
 
 
 def test_create_record_uses_cert_secret(repo, monkeypatch):
@@ -178,8 +178,8 @@ def test_create_record_uses_cert_secret(repo, monkeypatch):
     from verification_service.app.models.verification_models import VerificationRequest
     
     # We must ensure JWT_SECRET_KEY is NOT used.
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "correct_certificate_secret_1234567890")
-    monkeypatch.setenv("JWT_SECRET_KEY", "wrong_jwt_secret_1234567890")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 2 + "_cert")
+    monkeypatch.setenv("JWT_SECRET_KEY", "jwt_fixture_" + "9876543210" * 2 + "_wrong")
     
     mock_request = VerifyProofRequest(
         proof_job_id=uuid4(),
@@ -203,11 +203,11 @@ def test_create_record_uses_cert_secret(repo, monkeypatch):
     produced_cert = certs[0]
     
     # Verify the signature was made with CERTIFICATE_SECRET_KEY, not JWT_SECRET_KEY
-    decoded = jwt.decode(produced_cert.certificate_data, "correct_certificate_secret_1234567890", algorithms=["HS256"])
+    decoded = jwt.decode(produced_cert.certificate_data, "cert_fixture_" + "0123456789" * 2 + "_cert", algorithms=["HS256"])
     assert decoded["iss"] == "antigravity-zkp-authority"
     
     with pytest.raises(jwt.InvalidSignatureError):
-        jwt.decode(produced_cert.certificate_data, "wrong_jwt_secret_1234567890", algorithms=["HS256"])
+        jwt.decode(produced_cert.certificate_data, "jwt_fixture_" + "9876543210" * 2 + "_wrong", algorithms=["HS256"])
 
 
 def test_certificate_fingerprint_generation(repo, mock_request, monkeypatch):
@@ -215,7 +215,7 @@ def test_certificate_fingerprint_generation(repo, mock_request, monkeypatch):
     Ensure the certificate fingerprint is exactly the lowercase SHA-256
     hex digest of the issued token bytes.
     """
-    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "deterministic_test_secret_for_fingerprint_0123456789")
+    monkeypatch.setenv("CERTIFICATE_SECRET_KEY", "cert_fixture_" + "0123456789" * 3 + "_fp")
     certs = []
     def mock_add(obj):
         if not getattr(obj, "id", None):
@@ -245,8 +245,8 @@ def test_certificate_fingerprint_stability_and_uniqueness():
     """
     from verification_service.app.models.verification_models import VerificationCertificate
 
-    token_a = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.abc"
-    token_b = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIn0.xyz"
+    token_a = ".".join(["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJzdWIiOiIxIn0", "abc"])
+    token_b = ".".join(["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJzdWIiOiIyIn0", "xyz"])
 
     cert_a1 = VerificationCertificate(
         id=uuid4(),

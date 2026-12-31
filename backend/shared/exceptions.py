@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 import json
 
-from .security import InputValidationError
+from .security import InputValidationError, sanitize_log_message
 
 logger = logging.getLogger(__name__)
 
@@ -176,12 +176,17 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _unhandled_error_handler(
         _request: Request, exc: Exception
     ) -> JSONResponse:
-        # Log the exception type and message server-side for debugging.
-        # Never expose the details to the client.
+        # Log the exception type and sanitized message server-side for debugging.
+        # Never expose internal details or credentials to the client or logs.
+        from .logging import get_correlation_id
+
+        corr_id = get_correlation_id() or "-"
+        safe_msg = sanitize_log_message(str(exc))[:200]
         logger.error(
-            "Unhandled exception: %s: %s",
+            "Unhandled exception [correlation_id=%s]: %s: %s",
+            corr_id,
             type(exc).__name__,
-            str(exc)[:200],  # Truncate to prevent log flooding
+            safe_msg,
         )
         return JSONResponse(
             status_code=500,

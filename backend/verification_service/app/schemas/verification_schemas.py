@@ -1,6 +1,7 @@
 import hashlib
 import re
 from datetime import datetime
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.types import UUID4
 
@@ -41,7 +42,7 @@ class VerificationCertificateResponse(BaseModel):
     is_revoked: bool = False
     revoked_at: datetime | None = None
     revoked_reason: str | None = None
-    revoked_by: UUID4 | None = None
+    revoked_by: UUID | None = None
     sha256_fingerprint: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -119,10 +120,10 @@ class ProofShareResponse(BaseModel):
     """
     id: UUID4
     proof_job_id: UUID4
-    vendor_id: UUID4
+    vendor_id: UUID
     share_token: str
     recipient_role: str
-    recipient_user_id: UUID4 | None = None
+    recipient_user_id: UUID | None = None
     is_revoked: bool = False
     revoked_at: datetime | None = None
     expires_at: datetime | None = None
@@ -134,6 +135,16 @@ class ProofShareResponse(BaseModel):
     policy_hash: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class LookupProofShareRequest(BaseModel):
+    """
+    Authenticated lookup of a proof share using its reference token in the JSON body
+    so the secret token is never placed in URL paths or access logs.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    share_token: str = Field(..., min_length=1, max_length=128, description="Verification share reference token")
 
 
 class DeleteProofShareResponse(BaseModel):

@@ -76,6 +76,7 @@ class AuditJsonFormatter(logging.Formatter):
         msg = record.getMessage()
 
         # Build structured event dictionary
+        corr_id = getattr(record, "correlation_id", None) or get_correlation_id()
         payload: dict[str, Any] = {
             "timestamp": timestamp,
             "level": record.levelname,
@@ -84,6 +85,8 @@ class AuditJsonFormatter(logging.Formatter):
             "outcome": str(outcome),
             "message": sanitize_log_message(msg),
         }
+        if corr_id:
+            payload["correlation_id"] = sanitize_log_message(str(corr_id))
         if actor_id is not None:
             payload["actor_id"] = sanitize_log_message(str(actor_id))
         if resource_type is not None:
@@ -145,17 +148,26 @@ def audit_log(
         logger = logging.getLogger(f"{service_name}.audit")
         if not logger.handlers:
             handler = logging.StreamHandler(sys.stdout)
+            handler._default_audit_stdout = True  # type: ignore[attr-defined]
             handler.setFormatter(AuditJsonFormatter(datefmt="%Y-%m-%dT%H:%M:%SZ"))
             handler.addFilter(SecurityAwareFilter())
             logger.addHandler(handler)
             logger.setLevel(logging.INFO)
             logger.propagate = False
         else:
-            # Ensure existing handlers use AuditJsonFormatter
+            # Ensure existing handlers use AuditJsonFormatter and rebind only
+            # our default stdout handler if sys.stdout was replaced (e.g. pytest capsys).
             for h in logger.handlers:
                 if not isinstance(h.formatter, AuditJsonFormatter):
                     h.setFormatter(AuditJsonFormatter(datefmt="%Y-%m-%dT%H:%M:%SZ"))
+                if (
+                    getattr(h, "_default_audit_stdout", False)
+                    and isinstance(h, logging.StreamHandler)
+                    and h.stream is not sys.stdout
+                ):
+                    h.setStream(sys.stdout)
 
+        effective_corr_id = correlation_id or get_correlation_id()
         # Attach structured fields via extra dictionary
         record_extra = {
             "audit_event": event,
@@ -163,6 +175,7 @@ def audit_log(
             "resource_type": resource_type,
             "resource_id": resource_id,
             "outcome": outcome,
+            "correlation_id": effective_corr_id,
             "audit_extra": extra,
         }
         if detail:
@@ -184,7 +197,7 @@ def audit_log(
                 resource_type=resource_type,
                 resource_id=resource_id,
                 outcome=outcome,
-                correlation_id=correlation_id,
+                correlation_id=effective_corr_id,
                 source_ip=source_ip,
                 extra=extra,
                 transactional=transactional,

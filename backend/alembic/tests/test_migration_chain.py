@@ -34,10 +34,10 @@ class TestMigrationChainIntegrity:
     """Validate Alembic revision tree structure without database access."""
 
     def test_single_migration_head(self, script_directory: ScriptDirectory) -> None:
-        """Requirement 1 & 2: Exactly one migration head exists, and it is '024'."""
+        """Requirement 1 & 2: Exactly one migration head exists, and it is '030'."""
         heads = script_directory.get_heads()
         assert len(heads) == 1, f"Expected exactly 1 migration head, got {len(heads)}: {heads}"
-        assert heads[0] == "026", f"Expected current migration head to be '026', got '{heads[0]}'"
+        assert heads[0] == "030", f"Expected current migration head to be '030', got '{heads[0]}'"
 
     def test_base_revision_is_initial_schema(self, script_directory: ScriptDirectory) -> None:
         """Requirement 3: The migration chain reaches base revision '001_initial'."""
@@ -53,11 +53,11 @@ class TestMigrationChainIntegrity:
         # No duplicate revision identifiers
         assert len(revisions) == len(rev_map), "Duplicate revision identifiers detected in migration chain"
 
-        # Exactly 26 revisions (001_initial through 026)
-        assert len(revisions) == 26, f"Expected 26 revisions in chain, found {len(revisions)}"
+        # Exactly 30 revisions (001_initial through 030)
+        assert len(revisions) == 30, f"Expected 30 revisions in chain, found {len(revisions)}"
 
         # Walk starts at current head
-        assert revisions[0].revision == "026"
+        assert revisions[0].revision == "030"
 
         # Every revision has a valid down_revision (except 001_initial)
         for rev in revisions:
@@ -75,6 +75,10 @@ class TestMigrationChainIntegrity:
     def test_exact_linear_chain_sequence(self, script_directory: ScriptDirectory) -> None:
         """Verify the exact linear revision chain from head to base."""
         expected_sequence = [
+            ("030", "029"),
+            ("029", "028"),
+            ("028", "027"),
+            ("027", "026"),
             ("026", "025"),
             ("025", "024"),
             ("024", "023"),

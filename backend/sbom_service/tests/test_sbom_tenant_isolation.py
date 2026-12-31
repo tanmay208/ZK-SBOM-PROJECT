@@ -84,7 +84,22 @@ def test_get_sbom_owner_access(override_current_user_a):
     mock_upload = MockSBOMUpload(upload_id=upload_id, user_id=USER_A)
     
     mock_session = MagicMock()
-    mock_session.query.return_value.filter.return_value.first.return_value = mock_upload
+    filters_seen = []
+    q = mock_session.query.return_value
+    q.options.return_value = q
+    def _record_filter(expr):
+        filters_seen.append(expr)
+        return q
+    q.filter.side_effect = _record_filter
+    def _first():
+        # Simulate SQL WHERE user_id = current_user.id excluding USER_A's row for USER_B
+        for expr in filters_seen:
+            right = getattr(expr, "right", None)
+            val = getattr(right, "value", None)
+            if val == USER_B and mock_upload.user_id != USER_B:
+                return None
+        return mock_upload
+    q.first.side_effect = _first
     
     def override_get_session():
         yield mock_session
@@ -119,7 +134,10 @@ def test_get_sbom_missing_object(override_current_user_a):
     """Missing SBOM returns 404."""
     upload_id = uuid.uuid4()
     mock_session = MagicMock()
-    mock_session.query.return_value.filter.return_value.first.return_value = None
+    q = mock_session.query.return_value
+    q.options.return_value = q
+    q.filter.return_value = q
+    q.first.return_value = None
     
     def override_get_session():
         yield mock_session
@@ -141,7 +159,22 @@ def test_get_sbom_cross_tenant_denial(override_current_user_b):
     mock_upload = MockSBOMUpload(upload_id=upload_id, user_id=USER_A)
     
     mock_session = MagicMock()
-    mock_session.query.return_value.filter.return_value.first.return_value = mock_upload
+    filters_seen = []
+    q = mock_session.query.return_value
+    q.options.return_value = q
+    def _record_filter(expr):
+        filters_seen.append(expr)
+        return q
+    q.filter.side_effect = _record_filter
+    def _first():
+        # Simulate SQL WHERE user_id = current_user.id excluding USER_A's row for USER_B
+        for expr in filters_seen:
+            right = getattr(expr, "right", None)
+            val = getattr(right, "value", None)
+            if val == USER_B and mock_upload.user_id != USER_B:
+                return None
+        return mock_upload
+    q.first.side_effect = _first
     
     def override_get_session():
         yield mock_session
@@ -164,7 +197,22 @@ def test_get_sbom_admin_access(override_admin_user):
     mock_upload = MockSBOMUpload(upload_id=upload_id, user_id=USER_A)
     
     mock_session = MagicMock()
-    mock_session.query.return_value.filter.return_value.first.return_value = mock_upload
+    filters_seen = []
+    q = mock_session.query.return_value
+    q.options.return_value = q
+    def _record_filter(expr):
+        filters_seen.append(expr)
+        return q
+    q.filter.side_effect = _record_filter
+    def _first():
+        # Simulate SQL WHERE user_id = current_user.id excluding USER_A's row for USER_B
+        for expr in filters_seen:
+            right = getattr(expr, "right", None)
+            val = getattr(right, "value", None)
+            if val == USER_B and mock_upload.user_id != USER_B:
+                return None
+        return mock_upload
+    q.first.side_effect = _first
     
     def override_get_session():
         yield mock_session

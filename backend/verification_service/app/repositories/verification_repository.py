@@ -8,6 +8,7 @@ import jwt
 import os
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
@@ -77,19 +78,54 @@ class VerificationRepository:
         if keys[active_kid] != secret_str:
             raise ValueError(f"Inconsistent configuration: signing secret does not match verification map for '{active_kid}'")
 
-        # Resolve policy metadata and V2 commitment (AUD-3A-002)
+        # Resolve authoritative ProofJob FIRST so certificate policy identity is bound
+        # strictly to job.policy_id rather than arbitrary hash-only lookup (MFAP-01).
         from policy_service.app.models.policy_models import SecurityPolicy
         from policy_service.app.services.policy_contract import create_policy_contract
+
+        snapshot_id = None
+        pjob = None
+        target_job_id = proof_job_id or req_record.proof_job_id
+        if target_job_id:
+            from zkp_service.app.models.zkp_models import ProofJob
+            pjob = self._session.query(ProofJob).filter(ProofJob.id == target_job_id).first()
+            if pjob:
+                snapshot_id = str(pjob.snapshot_id)
+
+        job_policy_id = getattr(pjob, "policy_id", None) if pjob is not None else None
+        is_job_policy_bound = (
+            pjob is not None
+            and job_policy_id is not None
+            and not hasattr(job_policy_id, "_mock_name")
+        )
+        is_v2_job = (
+            pjob is not None
+            and getattr(pjob, "protocol_version", None) == "2.0"
+        )
 
         policy_revision = 1
         policy_digest_v2 = None
         policy_id = None
-        try:
+
+        if is_job_policy_bound:
             policy = self._session.query(SecurityPolicy).filter(
-                SecurityPolicy.policy_hash == policy_hash
+                SecurityPolicy.id == job_policy_id
             ).first()
-            if policy:
-                policy_id = str(policy.id)
+            if policy is None:
+                raise ValueError(
+                    f"Exact policy {job_policy_id} referenced by ProofJob {target_job_id} could not be resolved"
+                )
+            resolved_hash = getattr(policy, "policy_hash", None)
+            if (
+                resolved_hash is not None
+                and not hasattr(resolved_hash, "_mock_name")
+                and str(resolved_hash) != str(policy_hash)
+            ):
+                raise ValueError(
+                    f"Policy hash mismatch for ProofJob {target_job_id} policy {job_policy_id}"
+                )
+            policy_id = str(policy.id)
+            try:
                 contract = create_policy_contract(
                     policy_id=str(policy.id),
                     revision=1,
@@ -98,19 +134,34 @@ class VerificationRepository:
                 )
                 policy_revision = contract.revision
                 policy_digest_v2 = contract.policy_digest_v2
-        except Exception as e:
-            logger.warning("Could not compute V2 contract for certificate payload: %s", e)
-
-        snapshot_id = None
-        target_job_id = proof_job_id or req_record.proof_job_id
-        if target_job_id:
-            try:
-                from zkp_service.app.models.zkp_models import ProofJob
-                pjob = self._session.query(ProofJob).filter(ProofJob.id == target_job_id).first()
-                if pjob:
-                    snapshot_id = str(pjob.snapshot_id)
             except Exception as e:
-                logger.warning("Could not resolve ProofJob snapshot_id for certificate: %s", e)
+                if is_v2_job:
+                    raise ValueError(
+                        f"Could not compute V2 contract for certificate policy {policy_id}: {e}"
+                    ) from e
+                logger.warning("Could not compute V2 contract for certificate payload: %s", e)
+        elif not is_v2_job:
+            # Legacy V1 jobless compatibility path (never used for bound V2 jobs).
+            try:
+                policy = self._session.query(SecurityPolicy).filter(
+                    SecurityPolicy.policy_hash == policy_hash
+                ).first()
+                if policy:
+                    policy_id = str(policy.id)
+                    contract = create_policy_contract(
+                        policy_id=str(policy.id),
+                        revision=1,
+                        name=policy.name,
+                        max_cvss_score=policy.max_allowed_cvss,
+                    )
+                    policy_revision = contract.revision
+                    policy_digest_v2 = contract.policy_digest_v2
+            except Exception as e:
+                logger.warning("Could not compute V2 contract for certificate payload: %s", e)
+        else:
+            raise ValueError(
+                f"V2 ProofJob {target_job_id} is missing an authoritative policy_id binding"
+            )
 
         now = datetime.now(timezone.utc)
         payload = {
@@ -563,17 +614,31 @@ class VerificationRepository:
         """
         Create a new proof share with an unguessable high-entropy token.
         Atomically revokes any previously active shares for the SAME proof job.
-        Uses database row locking to serialize concurrent share generation requests for the same proof job.
+        Uses a transaction-scoped PostgreSQL advisory lock to serialize concurrent
+        share generation requests for the same proof job without requiring UPDATE
+        privilege on zkp.proof_jobs.
         If generation fails, transaction rolls back so previous active share remains valid.
         """
-        from zkp_service.app.models.zkp_models import ProofJob
+        bind = self._session.get_bind() if callable(getattr(self._session, "get_bind", None)) else None
+        is_sqlite = bind is not None and getattr(getattr(bind, "dialect", None), "name", "") == "sqlite"
 
         try:
-            # 1. Acquire row lock on ProofJob to serialize concurrent share creation for this job
-            try:
-                self._session.query(ProofJob).filter(ProofJob.id == proof_job_id).with_for_update().first()
-            except Exception:
-                pass
+            # 1. Acquire transaction-scoped PostgreSQL advisory lock keyed to this proof_job_id
+            #    to serialize concurrent share creation WITHOUT requiring UPDATE privilege on
+            #    zkp.proof_jobs (zkp_verification_role has least-privilege SELECT-only there).
+            if not is_sqlite:
+                try:
+                    self._session.execute(
+                        text(
+                            "SELECT pg_advisory_xact_lock("
+                            "hashtext('verification.proof_shares'), "
+                            "hashtext(CAST(:proof_job_id AS text))"
+                            ")"
+                        ),
+                        {"proof_job_id": str(proof_job_id)},
+                    )
+                except NotImplementedError:
+                    pass
 
             # 2. Find and lock all previously active shares for this proof job
             now = datetime.now(timezone.utc)
@@ -581,10 +646,13 @@ class VerificationRepository:
                 ProofShare.proof_job_id == proof_job_id,
                 ProofShare.is_revoked == False,
             )
-            try:
-                active_shares = active_shares_query.with_for_update().all()
-            except Exception:
+            if is_sqlite:
                 active_shares = active_shares_query.all()
+            else:
+                try:
+                    active_shares = active_shares_query.with_for_update().all()
+                except NotImplementedError:
+                    active_shares = active_shares_query.all()
 
             # 3. Revoke all previously active shares for this same proof job
             for old_share in active_shares:

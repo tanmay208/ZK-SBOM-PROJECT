@@ -1460,6 +1460,8 @@ ALL_CANONICAL_REVISIONS = [
     "026",
     "027",
     "028",
+    "029",
+    "030",
 ]
 
 PRE_015_CANONICAL_REVISIONS = [
@@ -1484,17 +1486,17 @@ class TestStrictRevisionParsingHardening:
     """Focused test suite validating strict canonical revision recognition (FIND-D21-01)."""
 
     def test_canonical_revision_map_matches_expected_chain(self):
-        """CANONICAL_REVISION_CONTRACT_MAP contains exactly the 18 canonical migrations in the chain."""
+        """CANONICAL_REVISION_CONTRACT_MAP contains exactly the canonical migrations in the chain."""
         assert set(CANONICAL_REVISION_CONTRACT_MAP.keys()) == set(ALL_CANONICAL_REVISIONS)
         for rev in PRE_015_CANONICAL_REVISIONS:
             assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v1"
-        for rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028"):
+        for rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028", "029", "030"):
             assert CANONICAL_REVISION_CONTRACT_MAP[rev] == "v2"
 
     @pytest.mark.parametrize("rev", ALL_CANONICAL_REVISIONS)
     def test_every_canonical_revision_maps_to_correct_contract(self, rev):
         """determine_contract_for_revision correctly maps every canonical migration identifier."""
-        expected = "v2" if rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028") else "v1"
+        expected = "v2" if rev in ("015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028", "029", "030") else "v1"
         assert determine_contract_for_revision(rev) == expected
 
     @pytest.mark.parametrize("rev", PRE_015_CANONICAL_REVISIONS)
@@ -1626,7 +1628,7 @@ class TestStrictRevisionParsingHardening:
     @pytest.mark.parametrize(
         "future_rev",
         [
-            "029",
+            "031",
             "099",
             "100",
             "017_new_feature",

@@ -1,3 +1,4 @@
+from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -12,11 +13,13 @@ from verification_service.app.schemas.verification_schemas import (
     VerificationCertificateResponse,
     RevokeCertificateRequest,
     CreateProofShareRequest,
+    LookupProofShareRequest,
     ProofShareResponse,
     DeleteProofShareResponse,
 )
 from verification_service.app.services.verification_service import VerificationService
-from shared.auth import get_current_user
+from verification_service.app.models.verification_models import VerificationCertificate
+from shared.auth import get_current_user, require_roles
 from shared.models.user import User
 
 
@@ -55,16 +58,13 @@ router = APIRouter(prefix="/api/v1/verification", tags=["verification"])
 async def verify_proof(
     request: Request,
     db: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("vendor", "buyer")),
 ):
-    if current_user.role == "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin role is restricted to governance and oversight; routine proof verification submission is not permitted",
-        )
     """
     Submit a proof artifact and its corresponding public commitments for verification.
     Accepts both application/json (legacy) and multipart/form-data.
+    Admin role is restricted to governance and oversight; routine proof verification
+    submission is limited to vendors and buyers.
     """
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
@@ -126,12 +126,6 @@ async def verify_proof(
         created_at=req_record.created_at,
         certificate=VerificationCertificateResponse.model_validate(cert_record) if cert_record else None
     )
-
-
-from typing import List
-from shared.auth import get_current_user
-from shared.models.user import User
-from verification_service.app.models.verification_models import VerificationCertificate
 
 
 @router.get("/certificates", response_model=List[VerificationCertificateResponse])
@@ -226,7 +220,6 @@ def validate_certificate(
     """
     service = VerificationService(db)
     result = service.validate_certificate(certificate_id)
-    status_code = 200 if result["valid"] else 200  # always 200, validity in body
     return result
 
 
@@ -265,18 +258,12 @@ def validate_certificate_token(
 def create_proof_share(
     request: CreateProofShareRequest,
     db: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("vendor")),
 ):
     """
     Create an authorization share allowing buyers to independently verify a completed proof.
-    Restricted to vendors (for their own completed proofs) and administrators.
+    Restricted to vendors (for their own completed proof jobs).
     """
-    if current_user.role != "vendor":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Role '{current_user.role}' is not authorized to create verification shares. Only vendors may create shares for their completed proof jobs.",
-        )
-
     service = VerificationService(db)
     try:
         share = service.create_share(
@@ -318,7 +305,32 @@ def list_proof_shares(
     )
 
 
-@router.get("/shares/{share_token_or_id}", response_model=ProofShareResponse)
+@router.post("/shares/lookup", response_model=ProofShareResponse)
+def lookup_proof_share(
+    body: LookupProofShareRequest,
+    request: Request,
+    db: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Retrieve public details and commitments of an authorized proof share via JSON body.
+    Prevents share tokens from appearing in URL paths, browser history, or access logs.
+    """
+    from shared.security import api_authenticated_rate_limiter
+
+    api_authenticated_rate_limiter.check(request, user_id=str(current_user.id))
+    service = VerificationService(db)
+    share = service.get_share(
+        share_token_or_id=body.share_token.strip(),
+        user_id=current_user.id,
+        user_role=current_user.role,
+    )
+    if not share:
+        raise HTTPException(status_code=404, detail="Proof share not found or unauthorized")
+    return share
+
+
+@router.get("/shares/{share_token_or_id}", response_model=ProofShareResponse, deprecated=True)
 def get_proof_share(
     share_token_or_id: str,
     db: Session = Depends(get_session),
@@ -342,17 +354,11 @@ def get_proof_share(
 def revoke_proof_share(
     share_id: UUID,
     db: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("vendor", "admin")),
 ):
     """
     Revoke an active verification share. Restricted to the creating vendor and administrators.
     """
-    if current_user.role not in ("vendor", "admin"):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Role '{current_user.role}' is not authorized to revoke verification shares",
-        )
-
     service = VerificationService(db)
     share = service.revoke_share(
         share_id=share_id,
@@ -367,19 +373,13 @@ def revoke_proof_share(
 def delete_proof_share(
     share_id: UUID,
     db: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("vendor", "admin")),
 ):
     """
     Delete a revoked verification share.
     Restricted to the creating vendor and administrators.
     Enforces that only revoked shares may be deleted.
     """
-    if current_user.role not in ("vendor", "admin"):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Role '{current_user.role}' is not authorized to delete verification shares",
-        )
-
     service = VerificationService(db)
     try:
         result = service.delete_share(

@@ -101,7 +101,7 @@ def _serialize_dict_bounded(obj: dict[str, Any], max_bytes: int, label: str) -> 
 def verify_dsse_provenance_envelope(
     envelope: dict[str, Any] | str | bytes,
     *,
-    trusted_keys: Mapping[str, Ed25519PublicKey | bytes] = (),
+    trusted_keys: Mapping[str, Ed25519PublicKey | bytes] | None = None,
     expected_artifact_sha256: str | None = None,
     trusted_builders: Collection[str] = (),
 ) -> DsseProvenanceResult:

@@ -352,6 +352,8 @@ def test_end_to_end_rollback_scenario(monkeypatch):
             self.reqs = {}
         def add(self, obj):
             if hasattr(obj, "verification_request_id"):
+                if getattr(obj, "id", None) is None:
+                    obj.id = uuid4()
                 self.certs[obj.verification_request_id] = obj
             else:
                 if getattr(obj, "id", None) is None:

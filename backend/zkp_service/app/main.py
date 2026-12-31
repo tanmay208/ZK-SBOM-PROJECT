@@ -6,6 +6,7 @@ SERVICE_CONTRACTS.md §4:
   Privacy Classification: Mixed (processes private data to produce public proof).
 """
 
+import logging
 import sys
 import os
 
@@ -14,16 +15,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from shared.app_factory import create_app  # noqa: E402
 from zkp_service.app.api.routes.zkp_routes import router as zkp_router
 
-app = create_app(
-    service_name="zkp_service",
-    title="ZKP Service",
-    description="Witness preparation, Noir circuit execution, and proof generation.",
-)
-
-app.include_router(zkp_router)
+logger = logging.getLogger("zkp_service")
 
 
-@app.on_event("startup")
 def startup_reconciliation() -> None:
     """Reconcile any orphaned proof jobs from previous process terminations."""
     from shared.database import get_engine, get_session
@@ -39,6 +33,20 @@ def startup_reconciliation() -> None:
                 next(db_gen)
             except StopIteration:
                 pass
-    except Exception:
-        # Fail safe if database is not yet ready or during lightweight unit tests
-        pass
+    except Exception as exc:
+        # Fail safe if database is not yet ready or during lightweight unit tests,
+        # while recording the failure category without leaking sensitive details.
+        logger.warning(
+            "Orphaned proof-job reconciliation skipped (%s)",
+            type(exc).__name__,
+        )
+
+
+app = create_app(
+    service_name="zkp_service",
+    title="ZKP Service",
+    description="Witness preparation, Noir circuit execution, and proof generation.",
+    on_startup=startup_reconciliation,
+)
+
+app.include_router(zkp_router)
