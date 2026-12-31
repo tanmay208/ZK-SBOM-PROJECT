@@ -8,7 +8,7 @@ psycopg2-binary==2.9.10
 alembic==1.14.1
 bcrypt==5.0.0
 PyJWT==2.15.1
-python-multipart==0.0.32
+python-multipart==0.0.37
 
 packageurl-python==0.16.0
 redis==8.2.1
