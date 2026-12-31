@@ -1,42 +1,44 @@
 # Documentation Index
 
-This index organizes the structured subsystem guides under `docs/` (`01_PROJECT` through `11_OPERATIONS`).
+Concise flat subsystem reference guides under `docs/`.
 
-For current onboarding, live verification state, and the single authoritative five-phase roadmap, always start at:
-- [MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md](../MASTER_PROJECT_CONTEXT/AI_AGENT_START_HERE.md)
-- [MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md](../MASTER_PROJECT_CONTEXT/CURRENT_ROADMAP.md)
-- [MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md](../MASTER_PROJECT_CONTEXT/CURRENT_PROJECT_STATE.md)
+For **authoritative project onboarding, current state (Alembic rev `030`, `wave-a-rc1`), AI-agent rules, and setup**, always start at:
+- [MASTER_PROJECT_CONTEXT/README.md](../MASTER_PROJECT_CONTEXT/README.md)
+- [MASTER_PROJECT_CONTEXT/AGENTS.md](../MASTER_PROJECT_CONTEXT/AGENTS.md)
+- [MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_SETUP.md](../MASTER_PROJECT_CONTEXT/DEVELOPMENT_AND_SETUP.md)
 
 ---
 
-## 1. Project
-- [Project status](01_PROJECT/PROJECT_STATUS.md), [project scope](01_PROJECT/PROJECT_SCOPE.md)
+## Project
+- [PROJECT_SCOPE.md](PROJECT_SCOPE.md)
+- [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
-## 2. Architecture
-- [System architecture](02_ARCHITECTURE/SYSTEM_ARCHITECTURE.md), [data flow](02_ARCHITECTURE/DATA_FLOW.md), [service contracts](02_ARCHITECTURE/SERVICE_CONTRACTS.md)
+## Architecture
+- [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)
+- [DATA_FLOW.md](DATA_FLOW.md)
+- [SERVICE_CONTRACTS.md](SERVICE_CONTRACTS.md)
 
-## 3. Database
-- [Database schema and migrations](03_DATABASE/DATABASE_SCHEMA.md)
+## Database
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
 
-## 4. Security
-- [Security model](04_SECURITY/SECURITY_MODEL.md), [threat model](04_SECURITY/THREAT_MODEL.md)
+## Security
+- [SECURITY_MODEL.md](SECURITY_MODEL.md)
+- [THREAT_MODEL.md](THREAT_MODEL.md)
 
-## 5. Cryptography
-- [Cryptographic design](05_CRYPTOGRAPHY/CRYPTOGRAPHIC_DESIGN.md), [validation methodology](05_CRYPTOGRAPHY/VALIDATION_METHODOLOGY.md)
+## Cryptography
+- [CRYPTOGRAPHIC_DESIGN.md](CRYPTOGRAPHIC_DESIGN.md)
+- [VALIDATION_METHODOLOGY.md](VALIDATION_METHODOLOGY.md)
 
-## 6. Backend
-- [Backend architecture](06_BACKEND/BACKEND_ARCHITECTURE.md), [proof and certificate lifecycle](06_BACKEND/PROOF_AND_CERTIFICATE_LIFECYCLE.md)
+## Backend & Frontend
+- [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)
+- [PROOF_AND_CERTIFICATE_LIFECYCLE.md](PROOF_AND_CERTIFICATE_LIFECYCLE.md)
+- [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md)
 
-## 7. Frontend
-- [Frontend architecture](07_FRONTEND/FRONTEND_ARCHITECTURE.md)
+## Validation & Research
+- [VALIDATION_AND_EVIDENCE.md](VALIDATION_AND_EVIDENCE.md)
+- [RESEARCH_OVERVIEW.md](RESEARCH_OVERVIEW.md)
 
-## 8. Validation
-- [Validation and evidence register](08_VALIDATION/VALIDATION_AND_EVIDENCE.md)
-
-## 9. Research
-- [Research overview](10_RESEARCH/RESEARCH_OVERVIEW.md)
-
-## 10. Operations
-- [Local development](11_OPERATIONS/LOCAL_DEVELOPMENT.md)
-- [Deployment/TLS boundary (Deferred Scope)](11_OPERATIONS/DEPLOYMENT_TLS_BOUNDARY.md)
-- [Staging readiness environment guide (Gate 5R Blocked / Review-Only)](11_OPERATIONS/STAGING_READINESS_ENVIRONMENT_GUIDE.md)
+## Operations
+- [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md)
+- [DEPLOYMENT_TLS_BOUNDARY.md](DEPLOYMENT_TLS_BOUNDARY.md)
+- [STAGING_READINESS_ENVIRONMENT_GUIDE.md](STAGING_READINESS_ENVIRONMENT_GUIDE.md)

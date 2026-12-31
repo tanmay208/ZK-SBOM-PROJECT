@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -79,6 +79,9 @@ test_baseline_output.txt
 master_archive/historical_releases/*.bak*
 archive/proofs/*.zip
 
-# Scratch circuit working dirs and local compose backups
+# Scratch circuit working dirs, runtime V2 proofs, retired temp proof chunks, and local compose backups
 /circuits_dev/
+archive/v2/
+archive/proofs/temp/
 docker-compose.local.yml.bak*
+docker/docker-compose.local.yml.bak*
