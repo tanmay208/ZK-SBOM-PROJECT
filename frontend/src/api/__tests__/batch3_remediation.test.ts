@@ -10,15 +10,31 @@ import { verificationService } from "@/api/services/verificationService";
 import { authTransport } from "@/api/authTransport";
 
 test("MFAP-02-005: resolveApiBaseUrl enforces HTTPS and explicit URL in production", () => {
-  assert.strictEqual(resolveApiBaseUrl(undefined, "development"), "http://localhost:8000");
-  assert.strictEqual(resolveApiBaseUrl("http://localhost:8000/", "development"), "http://localhost:8000");
-  assert.strictEqual(resolveApiBaseUrl("https://api.example.invalid/", "production"), "https://api.example.invalid");
+  const hadApiUrl = Object.prototype.hasOwnProperty.call(process.env, "NEXT_PUBLIC_API_URL");
+  const originalApiUrl = process.env.NEXT_PUBLIC_API_URL;
+  delete process.env.NEXT_PUBLIC_API_URL;
+  try {
+    assert.strictEqual(resolveApiBaseUrl(undefined, "development"), "http://localhost:8000");
+    assert.strictEqual(resolveApiBaseUrl("http://localhost:8000/", "development"), "http://localhost:8000");
+    assert.strictEqual(resolveApiBaseUrl("https://api.example.invalid/", "production"), "https://api.example.invalid");
 
-  assert.throws(() => resolveApiBaseUrl(undefined, "production"), /must be explicitly configured/);
-  assert.throws(() => resolveApiBaseUrl("   ", "production"), /must be explicitly configured/);
-  assert.throws(() => resolveApiBaseUrl("http://api.example.invalid", "production"), /must use https:\/\//);
-  assert.throws(() => resolveApiBaseUrl("not-a-url", "production"), /valid absolute URL/);
-  assert.throws(() => resolveApiBaseUrl("ftp://api.example.invalid", "production"), /https:\/\/ or http:\/\//);
+    assert.throws(() => resolveApiBaseUrl(undefined, "production"), /must be explicitly configured/);
+    assert.throws(() => resolveApiBaseUrl("   ", "production"), /must be explicitly configured/);
+    assert.throws(() => resolveApiBaseUrl("http://api.example.invalid", "production"), /must use https:\/\//);
+    assert.throws(() => resolveApiBaseUrl("not-a-url", "production"), /valid absolute URL/);
+    assert.throws(() => resolveApiBaseUrl("ftp://api.example.invalid", "production"), /https:\/\/ or http:\/\//);
+  } finally {
+    if (hadApiUrl) {
+      process.env.NEXT_PUBLIC_API_URL = originalApiUrl;
+    } else {
+      delete process.env.NEXT_PUBLIC_API_URL;
+    }
+  }
+  assert.strictEqual(
+    Object.prototype.hasOwnProperty.call(process.env, "NEXT_PUBLIC_API_URL"),
+    hadApiUrl
+  );
+  assert.strictEqual(process.env.NEXT_PUBLIC_API_URL, originalApiUrl);
 });
 
 test("MFAP-02-004: apiClient enforces AbortController timeout and caller cancellation", async () => {
