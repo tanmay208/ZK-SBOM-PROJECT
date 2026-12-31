@@ -1,4 +1,4 @@
 # Runtime dependencies plus versions already used by backend tests.
 -r requirements.txt
-pytest==9.0.3
+pytest==9.2.0
 httpx==0.28.1
