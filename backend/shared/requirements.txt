@@ -10,6 +10,6 @@ bcrypt==5.0.0
 PyJWT==2.15.1
 python-multipart==0.0.32
 
-packageurl-python==0.16.0
+packageurl-python==0.17.6
 redis==8.2.1
 cryptography==51.0.1
