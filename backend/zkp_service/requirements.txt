@@ -1,3 +1,2 @@
-# ZKP Service dependencies
+# ZKP Service dependencies (redis is pinned in ../shared/requirements.txt)
 -r ../shared/requirements.txt
-redis>=5.0.0

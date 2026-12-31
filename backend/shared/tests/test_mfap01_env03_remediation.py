@@ -297,7 +297,7 @@ class TestRedisFailClosedAndComposeContract:
             get_redis_url()
 
     def test_docker_compose_hardened_contract(self):
-        text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        text = (REPO_ROOT / "docker" / "docker-compose.yml").read_text(encoding="utf-8")
         assert "nginx@sha256:" in text
         for role in (
             "zkp_sbom_role",

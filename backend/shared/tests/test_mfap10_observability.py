@@ -66,7 +66,7 @@ def test_ci_workflow_targets_alembic_head_030():
 
 
 def test_prod_compose_includes_rotation_restart_and_healthchecks():
-    dc = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    dc = (REPO_ROOT / "docker" / "docker-compose.yml").read_text(encoding="utf-8")
     assert dc.count("max-size: \"10m\"") >= 8
     assert dc.count("restart: unless-stopped") >= 8
     assert dc.count("condition: service_healthy") >= 5

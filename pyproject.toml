@@ -1,3 +1,9 @@
+[project]
+name = "zk-sbom-verify"
+version = "0.1.0"
+description = "Privacy-preserving software supply-chain security verification using Noir zero-knowledge proofs"
+requires-python = ">=3.11"
+
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
 testpaths = ["backend"]
